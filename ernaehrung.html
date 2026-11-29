@@ -102,7 +102,15 @@
   .sheet-bg{display:none;position:fixed;inset:0;background:rgba(43,36,32,0.35);z-index:100;}
   .sheet{position:fixed;left:0;right:0;bottom:0;z-index:101;background:var(--surface);border-radius:18px 18px 0 0;padding:14px 14px 18px;transform:translateY(105%);transition:transform 0.2s;max-width:680px;margin:auto;box-shadow:0 -8px 24px rgba(60,40,20,0.18);max-height:88vh;overflow-y:auto;}
   .sheet.open{transform:translateY(0);}
-  #addSheet{height:88vh;} #amtSheet{z-index:111;} #amtBg{z-index:110;}
+  #addSheet{height:88vh;height:88dvh;max-height:88dvh;padding-bottom:calc(18px + env(safe-area-inset-bottom));}
+  .sheet{max-height:88dvh;}
+  #addSheet .sheet-top{position:sticky;top:-14px;z-index:2;background:var(--surface);margin:-14px -14px 0;padding:14px 14px 2px;}
+  #addSheet .panel.on::after{content:"";display:block;height:40px;}
+  /* Suchfeld mit X */
+  .qwrap{position:relative;flex:1;}
+  .qwrap input{width:100%;padding-right:38px;}
+  .qclear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:none;border-radius:50%;background:var(--surface-3);color:var(--muted);font-size:0.95rem;font-weight:800;line-height:1;cursor:pointer;display:none;}
+  .qwrap.has .qclear{display:block;} #amtSheet{z-index:111;} #amtBg{z-index:110;}
   .subtabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:var(--surface-3);border-radius:12px;padding:3px;margin:10px 0 8px;}
   .subtabs button{border:none;border-radius:9px;background:transparent;color:var(--muted);padding:8px 1px;font-size:0.72rem;font-weight:700;}
   .subtabs button.on{background:var(--surface);color:var(--accent-dim);box-shadow:0 1px 3px rgba(60,40,20,0.12);}
@@ -352,6 +360,7 @@
 <!-- ===================== HINZUFUEGEN ===================== -->
 <div class="sheet-bg" id="addBg" data-act="add-close"></div>
 <div class="sheet" id="addSheet">
+  <div class="sheet-top">
   <div class="meal-h"><h3 id="addTitle">Hinzufügen</h3><button class="btn small sec" data-act="add-close">Fertig</button></div>
   <div class="subtabs" id="subtabs">
     <button data-act="sub" data-p="search" class="on">Suchen</button>
@@ -361,9 +370,10 @@
     <button data-act="sub" data-p="meals" id="subMealsBtn">Mahlzeiten</button>
     <button data-act="sub" data-p="manual">Manuell</button>
   </div>
+  </div>
   <div class="panel on" id="p-search">
     <div class="row">
-      <input id="q" placeholder="z.B. Haferflocken, Skyr ..." enterkeyhint="search">
+      <div class="qwrap"><input id="q" placeholder="z.B. Haferflocken, Skyr ..." enterkeyhint="search" autocomplete="off"><button class="qclear" data-act="qclear" data-for="q" aria-label="Suche löschen">&#10005;</button></div>
       <button class="btn small" data-act="search" style="flex:0 0 auto;padding:11px 14px;">Suchen</button>
     </div>
     <div id="localResults"></div>
@@ -380,10 +390,14 @@
     <div class="status" id="scanStatus"></div>
   </div>
   <div class="panel" id="p-recent">
-    <input id="recentQ" placeholder="In allen bisher genutzten Produkten suchen ..." autocomplete="off">
+    <div class="qwrap"><input id="recentQ" placeholder="In allen bisher genutzten Produkten suchen ..." autocomplete="off"><button class="qclear" data-act="qclear" data-for="recentQ" aria-label="Suche löschen">&#10005;</button></div>
     <div id="recentList" style="margin-top:6px;"></div>
   </div>
-  <div class="panel" id="p-favs"><div id="favList"></div></div>
+  <div class="panel" id="p-favs">
+    <div class="qwrap"><input id="favQ" placeholder="In Favoriten suchen ..." autocomplete="off"><button class="qclear" data-act="qclear" data-for="favQ" aria-label="Suche löschen">&#10005;</button></div>
+    <div class="hint" id="favCount" style="margin:6px 0 0;"></div>
+    <div id="favList" style="margin-top:4px;"></div>
+  </div>
   <div class="panel" id="p-meals"><div id="pickMeals"></div></div>
   <div class="panel" id="p-manual">
     <label>Name</label><input id="mName" placeholder="z.B. Brot vom Bäcker">
@@ -892,12 +906,24 @@ function renderRecent() {
     (q ? '<div class="hint">Nichts gefunden für "' + esc(q) + '". Unter "Suchen" bei Open Food Facts nachschauen.</div>'
        : '<div class="hint">Noch keine Produkte verwendet. Gescannte und gesuchte Produkte landen hier und funktionieren ohne Internet.</div>');
 }
+var favShown = [];
 function renderFavs() {
-  var list = favList();
-  document.getElementById("favList").innerHTML = list.length ? list.map(function(p, i) { return productRow(p, "fav", i); }).join("") :
-    '<div class="hint">Noch keine Favoriten. Tippe bei einem Produkt auf &#9734;, dann ist es hier mit einem Tipp erreichbar.</div>';
+  var all = favList(), q = (document.getElementById("favQ").value || "").trim().toLowerCase();
+  favShown = q ? all.filter(function(p) { return (p.name + " " + (p.brand || "")).toLowerCase().indexOf(q) !== -1; }) : all;
+  document.getElementById("favCount").textContent = all.length ? (q ? favShown.length + " von " + all.length + " Favoriten" : all.length + " Favoriten") : "";
+  document.getElementById("favList").innerHTML = favShown.length ? favShown.map(function(p, i) { return productRow(p, "fav", i); }).join("") :
+    (q ? '<div class="hint">Kein Favorit passt zu "' + esc(q) + '".</div>' : '<div class="hint">Noch keine Favoriten. Tippe bei einem Produkt auf &#9734;, dann ist es hier mit einem Tipp erreichbar.</div>');
 }
-function productFrom(src, i) { return src === "search" ? lastResults[i] : src === "db" ? localShown[i] : src === "fav" ? favList()[i] : recentShown[i]; }
+// X im Suchfeld: Text, Treffer und Status leeren, Fokus zurueck ins Feld
+function clearSearch(id) {
+  var el = document.getElementById(id); if (!el) return;
+  el.value = ""; if (el._updClear) el._updClear();
+  if (id === "q") { lastResults = []; localShown = []; document.getElementById("results").innerHTML = ""; document.getElementById("localResults").innerHTML = ""; setStatus("searchStatus", ""); }
+  if (id === "recentQ") renderRecent();
+  if (id === "favQ") renderFavs();
+  el.focus();
+}
+function productFrom(src, i) { return src === "search" ? lastResults[i] : src === "db" ? localShown[i] : src === "fav" ? favShown[i] : recentShown[i]; }
 
 function manualAdd() {
   var name = document.getElementById("mName").value.trim();
@@ -1427,7 +1453,7 @@ function fixImportRow(i) {
   var r = imp.rows[i]; if (!r) return;
   openAdd({ type: "import", i: i });
   switchSub("search");
-  document.getElementById("q").value = r.label;
+  document.getElementById("q").value = r.label; document.getElementById("q").parentNode.classList.add("has");
   showLocalHits(r.label, true);
 }
 function importToBuilder() {
@@ -2867,6 +2893,7 @@ document.addEventListener("click", function(ev) {
     case "extras-edit": extrasEdit = !extrasEdit; renderExtras(); break;
     case "extra-add": addCustomExtra(); break;
     case "top-k": topKey = d.k; renderEval(); break;
+    case "qclear": clearSearch(d.for); break;
     case "water": addFluid("water", +d.ml); break;
     case "coffee": addFluid("coffee", +d.ml); break;
     case "amt-drink": if (current) { current.drink = !current.drink; updateDrinkBtn(); } break;
@@ -2892,6 +2919,11 @@ document.addEventListener("DOMContentLoaded", function() {
   document.getElementById("impPortions").addEventListener("input", function() { imp.portions = num(this.value) || ""; renderImportSum(); });
   document.getElementById("extraName").addEventListener("keydown", function(e) { if (e.key === "Enter") addCustomExtra(); });
   document.getElementById("recentQ").addEventListener("input", renderRecent);
+  document.getElementById("favQ").addEventListener("input", renderFavs);
+  ["q", "recentQ", "favQ"].forEach(function(id) {
+    var el = document.getElementById(id), upd = function() { el.parentNode.classList.toggle("has", !!el.value); };
+    el.addEventListener("input", upd); el._updClear = upd;
+  });
   document.getElementById("bFinal").addEventListener("input", function() { builder.finalWeight = num(this.value) || ""; renderBuilderInfo(); });
   document.getElementById("bPortions").addEventListener("input", function() { builder.portions = num(this.value) || ""; renderBuilderInfo(); });
   document.getElementById("aGrams").addEventListener("input", updateAmountPreview);
