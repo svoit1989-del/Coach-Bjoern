@@ -400,7 +400,7 @@
   </div>
   <div class="garmin-card">
     <h2>Garmin Connect</h2>
-    <p class="sub">Werte aus Garmin Connect App manuell uebertragen</p>
+    <p class="sub">Werte aus Garmin Connect App manuell uebertragen oder per Screenshot einlesen</p>
     <label>Datum</label><input id="garminDate" type="date">
     <div class="garmin-grid">
       <div><label>Schlaf (Std:Min)</label><input id="garminSleep" type="time" placeholder="07:30"></div>
@@ -3872,5 +3872,6 @@ document.addEventListener("DOMContentLoaded", function() {
   sheetsLoadCoachData(true); // still pruefen, ob ein neuer Plan im Sheet liegt (nur mit gueltiger Anmeldung)
 });
 </script>
+<script src="garmin-ocr.js"></script>
 </body>
 </html>
