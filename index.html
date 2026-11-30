@@ -308,6 +308,7 @@
     </div>
     <button id="installPwaBtn" class="install-btn" onclick="triggerInstall()">Zum Homescreen hinzuf&uuml;gen</button>
   </div>
+  <div id="startReadiness"></div>
   <div class="dashboard-grid">
     <div class="dash-tile" onclick="switchTab('today')">
       <span class="dash-tile-icon">&#9889;</span>
@@ -628,6 +629,11 @@
   </div>
 
   <div class="card">
+    <h2>&#128267; Trainingskapazit&auml;t</h2>
+    <div id="athCapacity"></div>
+  </div>
+
+  <div class="card">
     <h2>&#128201; Fortschritt</h2>
     <div class="stat-row"><span class="stat-row-label">Diese Woche</span><span class="stat-row-value" id="athProgressKm" style="text-align:right;font-size:0.82rem;">-</span></div>
     <div class="stat-row"><span class="stat-row-label">Planerfuellung</span><span class="stat-row-value" id="athProgressCompletion">-</span></div>
@@ -710,6 +716,10 @@
           <td style="padding:10px 6px;color:var(--muted);">&#9878; Gewicht</td>
           <td style="padding:10px 6px;text-align:center;"><span id="currentWeightDisplay" style="font-weight:700;">-</span><div style="font-size:0.65rem;color:#3a6a8a;">im Heute-Tab</div></td>
           <td style="padding:10px 6px;text-align:center;"><input id="goalWeight" type="number" step="0.1" value="69" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;" inputmode="decimal"></td>
+        </tr>
+        <tr style="border-bottom:1px solid #2a2a2a;">
+          <td style="padding:10px 6px;color:var(--muted);">&#10084;&#65039; HFmax</td>
+          <td colspan="2" style="padding:10px 6px;text-align:center;"><input id="maxHR" type="number" placeholder="z.B. 192" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;" inputmode="numeric"> <span style="font-size:0.7rem;color:var(--muted);">bpm &middot; f&uuml;r Puls-Belastung (TRIMP)</span></td>
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#128205; 10km Pace</td>
@@ -1396,11 +1406,14 @@ function renderStrength() {
     if (ex.link) h += '<div class="exercise-links"><a href="' + ex.link + '" target="_blank">&#128250; Anleitung (YouTube)</a></div>';
     h += '</div>';
   });
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px;">'
+     + '<div><label>Dauer (min)</label><input id="strDauer" type="number" inputmode="numeric" placeholder="' + (parseInt(sel.dauer) || 25) + ' (Plan)"></div>'
+     + '<div><label>RPE (1-10)</label><input id="strRPE" type="number" min="1" max="10" inputmode="numeric" placeholder="z.B. 5"></div></div>';
   if (sel.structured && sel.cool) h += '<div class="str-phase" style="border-left-color:var(--accent);"><b>Abschluss</b>' + sel.cool + '</div>';
   h += "<button class='btn' onclick='confirmSave(\"strength\")'>Kraftwerte speichern</button></div>";
   c.innerHTML = h;
 
-  strengthFields = sel.exercises.map(function(ex) { return ex.id; });
+  strengthFields = sel.exercises.map(function(ex) { return ex.id; }).concat(["strDauer", "strRPE"]);
 }
 
 function restoreStrengthValues(dateStr) {
@@ -2355,8 +2368,11 @@ function buildNutritionRow(date, d) {
   return row;
 }
 
+var STR_UNIT_ROW = "Einheit: Dauer/RPE";
 function buildStrengthRows(date, d) {
-  return strengthItemsFromEntry(d).map(function(it) { return [date, it.name, it.soll, sStr(it.ist)]; });
+  var rows = strengthItemsFromEntry(d).map(function(it) { return [date, it.name, it.soll, sStr(it.ist)]; });
+  if (rows.length && (d.strDauer || d.strRPE)) rows.push([date, STR_UNIT_ROW, d.strDauer ? d.strDauer + " min" : "", d.strRPE ? "RPE " + d.strRPE : ""]);
+  return rows;
 }
 
 function rowsForTab(tab, entries) {
@@ -2817,6 +2833,7 @@ async function restoreFromSheet(token) {
     var e = { strengthDate: d, strengthSession: "", strengthMeta: [] };
     kr[d].forEach(function(r) {
       var name = shCell(r, 1); if (!name) return;
+      if (name === STR_UNIT_ROW) { e.strDauer = String(parseInt(shCell(r, 2)) || ""); e.strRPE = String(parseFloat(String(shCell(r, 3)).replace(/[^0-9.,]/g, "").replace(",", ".")) || ""); return; }
       var id = strengthFieldId(name);
       e.strengthMeta.push({ id: id, name: name, soll: shCell(r, 2) });
       e[id] = shCell(r, 3);
@@ -2982,6 +2999,7 @@ function updateStartPage() {
     }
   }
 
+  try { renderReadiness(); } catch(e) { if (window.console) console.error(e); }
   var wp = getWeekProgress(new Date());
   setEl("tileCompletion", wp.hasPlan ? wp.completion + "%" : wp.done + (wp.done === 1 ? " Einheit" : " Einheiten"));
   var tkm = document.getElementById("tileKm");
@@ -3464,7 +3482,216 @@ function wf10FromNutrition() {
   renderWhatIf10(false); showToast("Gewicht aus der Ernaehrungs-Prognose uebernommen");
 }
 
+// ---- Trainingskapazitaet --------------------------------------------------------------
+// Belastung pro Einheit nach Foster (Session-RPE): Dauer (min) x RPE (0-10) - so schaetzt auch Wahoo
+// die DTL ohne Wattmessung (Dauer + Post-Session-Rating). Kein RPE: aus Garmin-Trainingseffekt bzw. Fokus geschaetzt.
+// Kontrolle: Banister-TRIMP aus HF (Maenner: Dauer x HRr x 0,64 x e^(1,92 x HRr)), wenn HFmax und Ruhepuls vorliegen.
+// Long Term Load: exponentiell gewichtetes Mittel, Abklingzeit 42 Tage (Wahoo: 35-54).
+// Short Term Load: Abklingzeit 7 Tage (Wahoo: 5-10); Schwelle x1,2 und HIIT x1,4, weil harte Reize staerker ermueden.
+// Kapazitaet = (LTL - STL) / LTL x 100. Negativ = Ermuedung baut sich auf, positiv = Erholung.
+var CAP_LTL_DAYS = 42, CAP_STL_DAYS = 7, CAP_SCALE = 10;
+var CAP_STL_W = { "": 1, ausdauer: 1, schwelle: 1.2, hiit: 1.4 };
+function capTeToRpe(x) { var a = athNum(x.runTeAerob), n = athNum(x.runTeAnaerob); return a > 0 ? Math.max(1, Math.min(10, 1 + 2 * a + 1.5 * n)) : 0; }
+function capFocus(x) { return x.runFocus || (athNum(x.runTeAnaerob) >= 3 ? "hiit" : athNum(x.runTeAerob) >= 4 ? "schwelle" : athNum(x.runRPE) >= 7 ? "schwelle" : ""); }
+function capMaxHR() { var el = document.getElementById("maxHR"), v = el ? athNum(el.value) : 0; if (!v) { try { v = athNum((JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}).maxHR); } catch(e) {} } return v > 120 && v < 230 ? v : 0; }
+var _capRhrCache = null;
+function capRestHR(date) {
+  // Ruhepuls des Tages, sonst letzter Wert davor (max. 7 Tage alt)
+  if (!_capRhrCache) { _capRhrCache = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("date_entry_garminDate_") === 0) { try { var v = athNum(JSON.parse(localStorage.getItem(k)).garminRHR); if (v > 25 && v < 110) _capRhrCache[k.slice(22)] = v; } catch(e) {} } } }
+  var d = parseLocalDate(date);
+  for (var j = 0; j < 8; j++) { var iso = athIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() - j)); if (_capRhrCache[iso]) return _capRhrCache[iso]; }
+  return 0;
+}
+function capSessions(date) {
+  // Alle Einheiten eines Tages mit Dauer, RPE-Last, TRIMP und Fokus
+  var out = [];
+  getTrainingSessions(date).forEach(function(x) {
+    var km = athNum(x.runKm), sec = athDur(x.runTime), bike = x.trainingDiscipline === "bike";
+    var min = sec ? sec / 60 : km > 0 ? (bike ? km / 25 * 60 : km * 6) : 0;
+    if (min <= 0) return;
+    var rpe = athNum(x.runRPE), src = "RPE";
+    if (!rpe) { rpe = capTeToRpe(x); src = rpe ? "TE" : "Schätzung"; }
+    var f = capFocus(x);
+    if (!rpe) rpe = f === "hiit" ? 8 : f === "schwelle" ? 6 : 3;
+    var hf = athNum(x.runHF), hmax = capMaxHR(), hr0 = capRestHR(date), trimp = 0;
+    if (hf && hmax && hr0 && hf > hr0 && hf < hmax + 5) { var r = Math.min(1, (hf - hr0) / (hmax - hr0)); trimp = min * r * 0.64 * Math.exp(1.92 * r); }
+    out.push({ date: date, disc: bike ? "bike" : "run", min: min, km: km, rpe: rpe, src: src, load: min * rpe, trimp: trimp, focus: f, hf: hf, sec: sec });
+  });
+  try {
+    var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {};
+    if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) {
+      var dauer = athNum(st.strDauer);
+      if (!dauer) { dauer = 25; try { getWeekStrengthSessions(date).forEach(function(se) { if (se.title === st.strengthSession && parseInt(se.dauer)) dauer = parseInt(se.dauer); }); } catch(e) {} }
+      var srpe = athNum(st.strRPE);
+      out.push({ date: date, disc: "strength", min: dauer, km: 0, rpe: srpe || 5, src: srpe ? "RPE" : "Schätzung", load: dauer * (srpe || 5), trimp: 0, focus: "", hf: 0 });
+    }
+  } catch(e) {}
+  return out;
+}
+function capSeries(days) {
+  // 150 Tage Vorlauf, damit die Langzeit-Belastung eingeschwungen ist
+  _capRhrCache = null;
+  var WARM = 150, today = new Date(), out = [], ltl = 0, stl = 0, kL = 1 - Math.exp(-1 / CAP_LTL_DAYS), kS = 1 - Math.exp(-1 / CAP_STL_DAYS);
+  for (var i = WARM + days - 1; i >= 0; i--) {
+    var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i), iso = athIso(d), ss = capSessions(iso);
+    var L = 0, LS = 0; ss.forEach(function(x) { L += x.load; LS += x.load * (CAP_STL_W[x.focus] || 1); });
+    L /= CAP_SCALE; LS /= CAP_SCALE;
+    ltl += (L - ltl) * kL; stl += (LS - stl) * kS;
+    if (i < days) out.push({ date: d, iso: iso, load: L, ltl: ltl, stl: stl, sessions: ss, cap: ltl > 1 ? Math.max(-100, Math.min(100, (ltl - stl) / ltl * 100)) : null });
+  }
+  return out;
+}
+function capState(c, ltlTrend) {
+  // Namen wie bei Wahoo; Wahoo veroeffentlicht keine Grenzwerte - diese hier sind eigene, offen dokumentiert
+  if (c == null) return { t: "Zu wenig Daten", col: "#9a9fa6", lvl: 0, tip: "Ein paar Wochen Einheiten mit Dauer und RPE eintragen - stabil wird es nach ca. 90 Tagen." };
+  if (c < -50)  return { t: "Überlastung", col: "#e53935", lvl: 2, tip: "Kurzfristig deutlich mehr als gewohnt. Entlastung einplanen." };
+  if (c < -10)  return { t: "Formaufbau", col: "#ffb300", lvl: 1, tip: "Gewollte Ermüdung. 2-3 Wochen so bauen Form auf, danach entlasten." };
+  if (c <= 10)  return { t: "Erhaltung", col: "#8bc34a", lvl: 0, tip: "Belastung und Fitness im Gleichgewicht." };
+  if (ltlTrend < -10) return { t: "Detraining", col: "#29b6f6", lvl: 1, tip: "Länger weniger als gewohnt - die Fitness sinkt." };
+  return { t: "Erholung", col: "#4caf50", lvl: 0, tip: "Frisch - gut für Test oder Qualitätseinheit." };
+}
+function capNow() {
+  var ser = capSeries(15), now = ser[ser.length - 1], ago = ser[0];
+  var trend = ago.ltl > 0 ? (now.ltl - ago.ltl) / ago.ltl * 100 : 0;
+  return { now: now, state: capState(now.cap, trend) };
+}
+
+// Zeitraum im Athlet-Tab
+var CAP_RANGES = [["1W", 7, "1 Woche"], ["4W", 28, "4 Wochen"], ["3M", 91, "3 Monate"], ["6M", 182, "6 Monate"], ["1J", 365, "1 Jahr"]];
+var _capRange = "4W";
+try { _capRange = localStorage.getItem("coach_bjoern_cap_range") || "4W"; } catch(e) {}
+function setCapRange(r) { _capRange = r; try { localStorage.setItem("coach_bjoern_cap_range", r); } catch(e) {} renderCapacity(); }
+
+function renderCapacity() {
+  var box = document.getElementById("athCapacity"); if (!box) return;
+  var R = CAP_RANGES.filter(function(r) { return r[0] === _capRange; })[0] || CAP_RANGES[1];
+  var DAYS = Math.max(R[1], 14), ser = capSeries(DAYS), now = ser[ser.length - 1];
+  var ago = ser[Math.max(0, ser.length - 15)], trend = ago.ltl > 0 ? (now.ltl - ago.ltl) / ago.ltl * 100 : 0, st = capState(now.cap, trend);
+  var view = ser.slice(-R[1]);
+
+  // --- Kopf: Zeitraum-Schalter + Status + Kacheln ---
+  var h = '<div style="display:flex;gap:4px;margin-bottom:10px;">' + CAP_RANGES.map(function(r) {
+    return '<button type="button" class="feel-btn' + (r[0] === R[0] ? ' selected' : '') + '" style="flex:1;min-width:0;padding:6px 0;font-size:0.75rem;" onclick="setCapRange(\'' + r[0] + '\')">' + r[0] + '</button>'; }).join("") + '</div>';
+  h += '<div style="background:var(--surface-2);border:1px solid ' + st.col + ';border-radius:10px;padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:0.8rem;color:var(--muted);">Status heute</span><strong style="color:' + st.col + ';">' + st.t + '</strong></div><div style="font-size:0.75rem;color:var(--muted);margin-top:3px;">' + st.tip + '</div></div>';
+  var tile = function(label, val, col) { return '<div style="background:var(--surface-2);border-radius:10px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;"><span style="font-size:0.75rem;color:var(--muted);"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + col + ';margin-right:6px;"></i>' + label + '</span><strong style="font-size:0.95rem;">' + val + '</strong></div>'; };
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">' +
+    tile("Kapazität", now.cap == null ? "-" : (now.cap > 0 ? "+" : "") + athFmt(now.cap) + " %", st.col) +
+    tile("Tageslast heute", athFmt(now.load), "#5a6068") +
+    tile("Long Term Load", athFmt(now.ltl), "#4caf50") +
+    tile("Short Term Load", athFmt(now.stl), "#c158dc") + '</div>';
+
+  // --- Verlauf ---
+  var N = view.length, W = 340, H = 190, pl = 24, pr = 30, pt = 12, pb = 22;
+  var mx = Math.max(2, Math.max.apply(null, view.map(function(o) { return Math.max(o.ltl, o.stl, o.load); })) * 1.1);
+  var X = function(i) { return pl + (N > 1 ? i / (N - 1) : 0.5) * (W - pl - pr); };
+  var Y = function(v) { return pt + (H - pt - pb) * (1 - v / mx); };
+  var YC = function(c) { return pt + (H - pt - pb) * (1 - (c + 100) / 200); };
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">';
+  svg += '<defs><linearGradient id="capGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4caf50"/><stop offset="0.5" stop-color="#ffb300"/><stop offset="1" stop-color="#e53935"/></linearGradient></defs>';
+  svg += '<rect x="' + (W - pr + 6) + '" y="' + pt + '" width="4" height="' + (H - pt - pb) + '" rx="2" fill="url(#capGrad)"/>';
+  [100, 0, -100].forEach(function(c) { svg += '<text x="' + (W - 2) + '" y="' + (YC(c) + 3) + '" text-anchor="end" font-size="7.5" fill="#9a9fa6">' + c + '</text>'; });
+  svg += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + YC(0) + '" y2="' + YC(0) + '" stroke="#3a3e45" stroke-dasharray="3 3"/>';
+  for (var g = 0; g <= 4; g++) { var v = mx / 4 * g; svg += '<text x="' + (pl - 4) + '" y="' + (Y(v) + 3) + '" text-anchor="end" font-size="7.5" fill="#9a9fa6">' + athFmt(v, v < 10 ? 1 : 0) + '</text>'; }
+  var bw = Math.max(1, (W - pl - pr) / N * 0.6);
+  view.forEach(function(o, i) { if (o.load > 0) svg += '<rect x="' + (X(i) - bw / 2) + '" y="' + Y(o.load) + '" width="' + bw + '" height="' + (Y(0) - Y(o.load)) + '" rx="1" fill="#5a6068" opacity="0.55"/>'; });
+  var path = function(f, sc) { var d = "", first = true; view.forEach(function(o, i) { var v = f(o); if (v == null) return; d += (first ? "M" : "L") + X(i).toFixed(1) + " " + sc(v).toFixed(1) + " "; first = false; }); return d; };
+  svg += '<path d="' + path(function(o) { return o.cap; }, YC) + '" fill="none" stroke="#e0e0e0" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.8"/>';
+  svg += '<path d="' + path(function(o) { return o.ltl; }, Y) + '" fill="none" stroke="#4caf50" stroke-width="2.4" stroke-linecap="round"/>';
+  svg += '<path d="' + path(function(o) { return o.stl; }, Y) + '" fill="none" stroke="#c158dc" stroke-width="2.4" stroke-linecap="round"/>';
+  var li = N - 1;
+  svg += '<line x1="' + X(li) + '" x2="' + X(li) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#9a9fa6" stroke-dasharray="2 3"/>';
+  svg += '<circle cx="' + X(li) + '" cy="' + Y(now.ltl) + '" r="3.5" fill="#4caf50"/><circle cx="' + X(li) + '" cy="' + Y(now.stl) + '" r="3.5" fill="#c158dc"/>';
+  if (now.cap != null) svg += '<circle cx="' + X(li) + '" cy="' + YC(now.cap) + '" r="3.5" fill="none" stroke="#e0e0e0" stroke-width="1.5"/>';
+  var ticks = 5, wd = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+  for (var k = 0; k < ticks; k++) { var idx = Math.round(k / (ticks - 1) * (N - 1)), dd = view[idx].date;
+    svg += '<text x="' + X(idx) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="7.5" fill="#9a9fa6">' + (N <= 7 ? wd[dd.getDay()] : dd.getDate() + '.' + (dd.getMonth() + 1) + '.') + '</text>'; }
+  svg += '</svg>';
+  h += svg + '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:0.7rem;color:var(--muted);margin:6px 0 12px;">' +
+    [["#4caf50", "Long Term Load (Fitness)"], ["#c158dc", "Short Term Load (Ermüdung)"], ["#e0e0e0", "Kapazität, rechte Achse"], ["#5a6068", "Tageslast"]].map(function(l) {
+      return '<span><i style="display:inline-block;width:10px;height:3px;border-radius:2px;background:' + l[0] + ';margin-right:4px;vertical-align:middle;"></i>' + l[1] + '</span>'; }).join("") + '</div>';
+
+  // --- Auswertung des Zeitraums ---
+  var all = []; view.forEach(function(o) { all = all.concat(o.sessions); });
+  var sum = { run: { min: 0, load: 0, km: 0, n: 0 }, bike: { min: 0, load: 0, km: 0, n: 0 }, strength: { min: 0, load: 0, km: 0, n: 0 } };
+  var dist = { easy: 0, thr: 0, hiit: 0 };
+  all.forEach(function(x) { var t = sum[x.disc]; t.min += x.min; t.load += x.load / CAP_SCALE; t.km += x.km; t.n++;
+    if (x.disc !== "strength") { if (x.focus === "hiit") dist.hiit += x.min; else if (x.focus === "schwelle") dist.thr += x.min; else dist.easy += x.min; } });
+  var hm = function(m) { m = Math.round(m); return Math.floor(m / 60) + ":" + pad2(m % 60) + " h"; };
+  var totalLoad = sum.run.load + sum.bike.load + sum.strength.load;
+  h += '<div style="font-size:0.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Zeitraum ' + R[2] + '</div>';
+  h += '<table style="width:100%;border-collapse:collapse;font-size:0.8rem;margin-bottom:10px;"><tr style="color:var(--muted);font-size:0.7rem;"><td></td><td style="text-align:right;">Einh.</td><td style="text-align:right;">Zeit</td><td style="text-align:right;">km</td><td style="text-align:right;">Last</td><td style="text-align:right;">Anteil</td></tr>' +
+    [["run", "&#127939; Laufen"], ["bike", "&#128690; Rad"], ["strength", "&#128170; Kraft"]].map(function(r) { var t = sum[r[0]];
+      return '<tr style="border-top:1px solid #2d3036;"><td style="padding:5px 0;">' + r[1] + '</td><td style="text-align:right;">' + t.n + '</td><td style="text-align:right;">' + hm(t.min) + '</td><td style="text-align:right;">' + (t.km ? athFmt(t.km, 0) : "-") + '</td><td style="text-align:right;">' + athFmt(t.load, 0) + '</td><td style="text-align:right;">' + (totalLoad ? Math.round(t.load / totalLoad * 100) : 0) + ' %</td></tr>'; }).join("") + '</table>';
+  var dt = dist.easy + dist.thr + dist.hiit;
+  if (dt > 0) {
+    var seg = [[dist.easy, "#4caf50", "Locker"], [dist.thr, "#ff9800", "Schwelle"], [dist.hiit, "#e53935", "HIIT"]];
+    h += '<div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Intensitätsverteilung Lauf + Rad (nach Zeit)</div><div style="display:flex;height:12px;border-radius:6px;overflow:hidden;margin-bottom:4px;">' +
+      seg.map(function(sg) { return sg[0] > 0 ? '<div style="width:' + (sg[0] / dt * 100) + '%;background:' + sg[1] + ';"></div>' : ''; }).join("") + '</div><div style="display:flex;gap:12px;font-size:0.72rem;margin-bottom:10px;">' +
+      seg.map(function(sg) { return '<span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + sg[1] + ';margin-right:4px;"></i>' + sg[2] + ' ' + Math.round(sg[0] / dt * 100) + ' %</span>'; }).join("") + '</div>';
+  }
+  // Fitness-Trend: lockere Laeufe, Meter pro Herzschlag (hoeher = oekonomischer)
+  var easy = all.filter(function(x) { return x.disc === "run" && x.focus !== "schwelle" && x.focus !== "hiit" && x.hf > 0 && x.km > 0 && x.sec > 0; });
+  if (easy.length >= 4) {
+    var half = Math.floor(easy.length / 2), eff = function(arr) { var a = 0; arr.forEach(function(x) { a += x.km * 1000 / (x.sec / 60) / x.hf; }); return a / arr.length; };
+    var e1 = eff(easy.slice(0, half)), e2 = eff(easy.slice(half)), dp = (e2 - e1) / e1 * 100;
+    h += '<div class="stat-row"><span class="stat-row-label">Lauf-Ökonomie (m pro Herzschlag, locker)</span><span class="stat-row-value" style="color:' + (dp >= 0 ? 'var(--accent)' : 'var(--warning)') + ';">' + athFmt(e2, 2) + ' (' + (dp >= 0 ? '+' : '') + athFmt(dp) + ' %)</span></div>';
+  }
+  // Kontrolle RPE gegen Puls (TRIMP), persoenlich kalibriert ueber das Verhaeltnis der eigenen Einheiten
+  var withHr = all.filter(function(x) { return x.trimp > 0 && x.src === "RPE"; });
+  if (!capMaxHR()) h += '<div style="font-size:0.72rem;color:var(--muted);margin-top:6px;">Tipp: HFmax im Ziele-Tab eintragen, dann prüft die App die RPE-Angaben gegen den Puls (TRIMP).</div>';
+  else if (withHr.length >= 5) {
+    var ratios = withHr.map(function(x) { return x.load / x.trimp; }).sort(function(a, b) { return a - b; }), med = ratios[Math.floor(ratios.length / 2)];
+    var odd = withHr.filter(function(x) { var q = x.load / x.trimp / med; return q < 0.65 || q > 1.5; }).slice(-4);
+    h += '<div class="stat-row"><span class="stat-row-label">RPE passt zum Puls</span><span class="stat-row-value">' + (withHr.length - withHr.filter(function(x) { var q = x.load / x.trimp / med; return q < 0.65 || q > 1.5; }).length) + ' von ' + withHr.length + '</span></div>';
+    odd.forEach(function(x) { var q = x.load / x.trimp / med, p = x.date.split("-");
+      h += '<div style="font-size:0.72rem;color:var(--warning);margin-top:3px;">' + p[2] + '.' + p[1] + '. ' + (x.disc === "bike" ? "Rad" : "Lauf") + ': ' + (q < 1 ? 'RPE ' + x.rpe + ' niedrig für HF ' + x.hf : 'RPE ' + x.rpe + ' hoch für HF ' + x.hf) + '</div>'; });
+  } else h += '<div style="font-size:0.72rem;color:var(--muted);margin-top:6px;">Puls-Kontrolle ab 5 Einheiten mit RPE und HF im Zeitraum.</div>';
+
+  h += '<details style="margin-top:10px;"><summary style="font-size:0.75rem;color:var(--muted);cursor:pointer;">So wird gerechnet</summary><div style="font-size:0.72rem;color:var(--muted);line-height:1.5;margin-top:6px;">' +
+    'Tageslast = Dauer (min) × RPE ÷ 10 (Session-RPE nach Foster; so schätzt auch Wahoo ohne Wattmessung). Ohne RPE: aus Garmin-Trainingseffekt, sonst aus dem Fokus. ' +
+    'Long Term Load = gewichtetes Mittel mit 42 Tagen Abklingzeit, Short Term Load mit 7 Tagen; Schwelle zählt dort ×1,2, HIIT ×1,4. ' +
+    'Kapazität = (Long − Short) / Long. Grenzen: unter −50 % Überlastung, −50 bis −10 % Formaufbau, ±10 % Erhaltung, darüber Erholung bzw. Detraining, wenn die Fitness in 14 Tagen um mehr als 10 % sinkt. ' +
+    'Wahoo nennt keine Grenzwerte, diese sind eigene. Stabil nach ca. 90 Tagen Daten.</div></details>';
+  box.innerHTML = h;
+}
+
+// ---- Tageszustand (Startseite): Kapazitaet + Garmin-Erholung ----
+function readinessMarkers() {
+  var g = caLatest("garminDate", function(e) { return e.garminRHR || e.garminHRV || e.garminSleep || e.bodyBattery; });
+  var gd = g && g.date >= athIso(new Date(Date.now() - 86400000)) ? g.data : {};
+  var today = caFieldVal("garminDate") === localISODate() ? {
+    garminRHR: caFieldVal("garminRHR"), garminHRV: caFieldVal("garminHRV"), garminSleep: caFieldVal("garminSleep"), bodyBattery: caFieldVal("bodyBattery") } : {};
+  var val = function(k) { return today[k] || gd[k] || ""; };
+  var m = [], cn = capNow(), cs = cn.state;
+  m.push({ k: "Kapazität", v: cn.now.cap == null ? "-" : (cn.now.cap > 0 ? "+" : "") + Math.round(cn.now.cap) + " % · " + cs.t, lvl: cn.now.cap == null ? -1 : cs.t === "Überlastung" ? 2 : cn.now.cap < -30 ? 1 : 0 });
+  // Ruhepuls gegen eigenes Normalniveau (Median der 28 Tage davor)
+  var rhr = athNum(val("garminRHR")), base = [], d0 = new Date();
+  for (var i = 1; i <= 28; i++) { var iso = athIso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i)); try { var e = JSON.parse(localStorage.getItem("date_entry_garminDate_" + iso)); var r = e ? athNum(e.garminRHR) : 0; if (r > 25) base.push(r); } catch(err) {} }
+  base.sort(function(a, b) { return a - b; });
+  var med = base.length >= 5 ? base[Math.floor(base.length / 2)] : 0;
+  if (rhr) { var dlt = med ? rhr - med : 0; m.push({ k: "Ruhepuls", v: rhr + " bpm" + (med ? " (normal " + med + ", " + (dlt > 0 ? "+" : "") + dlt + ")" : ""), lvl: !med ? 0 : dlt >= 5 ? 2 : dlt >= 3 ? 1 : 0 }); }
+  else m.push({ k: "Ruhepuls", v: "-", lvl: -1 });
+  var hrv = val("garminHRV"); m.push({ k: "HRV", v: hrv ? hrv.charAt(0).toUpperCase() + hrv.slice(1) : "-", lvl: !hrv ? -1 : hrv === "ausgeglichen" ? 0 : hrv === "schlecht" ? 2 : 1 });
+  var sl = val("garminSleep"), sh = sl ? sleepToHours(String(sl).replace(".", ":")) : 0; m.push({ k: "Schlaf", v: sl || "-", lvl: !sh ? -1 : sh < 5 ? 2 : sh < 6 ? 1 : 0 });
+  var bb = athNum(val("bodyBattery")); m.push({ k: "Body Battery", v: bb ? String(bb) : "-", lvl: !bb ? -1 : bb < 30 ? 2 : bb < 50 ? 1 : 0 });
+  return m;
+}
+function renderReadiness() {
+  var box = document.getElementById("startReadiness"); if (!box) return;
+  var m; try { m = readinessMarkers(); } catch(e) { box.innerHTML = ""; return; }
+  var red = m.filter(function(x) { return x.lvl === 2; }).length, yel = m.filter(function(x) { return x.lvl === 1; }).length, known = m.filter(function(x) { return x.lvl >= 0; }).length;
+  var o = known < 2 ? { col: "#9a9fa6", t: "Zu wenig Daten", tip: "Garmin-Werte von heute im Heute-Tab eintragen." }
+        : red >= 1 || yel >= 3 ? { col: "#e53935", t: "Erholung vor Belastung", tip: "Heute locker oder frei - keine Intensität." }
+        : yel >= 1 ? { col: "#ffb300", t: "Mit Vorsicht", tip: "Plan möglich, Qualität nach Gefühl und eher am unteren Ende." }
+        : { col: "#4caf50", t: "Bereit", tip: "Alle Werte im grünen Bereich - Plan wie vorgesehen." };
+  var dot = function(l) { return l === 2 ? "#e53935" : l === 1 ? "#ffb300" : l === 0 ? "#4caf50" : "#5a6068"; };
+  box.innerHTML = '<div class="card" style="border:1px solid ' + o.col + ';"><div style="display:flex;justify-content:space-between;align-items:center;"><h2 style="margin:0;">&#129517; Tageszustand</h2><strong style="color:' + o.col + ';">' + o.t + '</strong></div>' +
+    '<div style="font-size:0.78rem;color:var(--muted);margin:4px 0 8px;">' + o.tip + '</div>' +
+    m.map(function(x) { return '<div class="stat-row"><span class="stat-row-label"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + dot(x.lvl) + ';margin-right:8px;"></i>' + x.k + '</span><span class="stat-row-value" style="font-size:0.82rem;">' + x.v + '</span></div>'; }).join("") + '</div>';
+}
+
 function updateAthleteCharts() {
+  try { renderCapacity(); } catch(e) { if (window.console) console.error(e); }
   renderRaceRoad(); renderTrainHeatmap(); renderWeightSvg(); renderLoadSvg(); renderWhatIf10(false);
 }
 
