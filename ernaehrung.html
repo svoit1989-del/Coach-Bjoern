@@ -341,6 +341,7 @@
       <div><label>KH Ausdauer max g</label><input id="gEnd" inputmode="numeric"></div>
     </div>
     <div class="row">
+      <div><label>KH Moderat g/kg</label><input id="gMod" inputmode="decimal"></div>
       <div><label>KH Schwelle g/kg</label><input id="gThr" inputmode="decimal"></div>
       <div><label>KH HIIT g/kg</label><input id="gHiit" inputmode="decimal"></div>
     </div>
@@ -560,6 +561,7 @@ function getGoals() {
     prot: num(g.prot) || 1.8,                    // Protein g/kg
     low: num(g.low) || 100,                      // KH max an Ruhe-/Krafttagen (Low Carb)
     end: num(g.end) || 130,                      // KH max an lockeren Ausdauertagen (Fettstoffwechsel)
+    mod: num(g.mod) || 2,                        // KH g/kg an moderaten Tagen (Coach: carbs "moderat")
     thr: num(g.thr) || 3,                        // KH g/kg an Schwellentagen
     hiit: num(g.hiit) || 4,                      // KH g/kg an HIIT-Tagen
     water: num(g.water) || 35,                   // Wasser ml pro kg Koerpergewicht
@@ -857,7 +859,7 @@ function renderDiary() {
     return '<div class="mbar"><div class="t"><span>' + m[1] + (m[2] ? ' (max.)' : '') + '</span><span>' + Math.round(t[m[0]]) + ' / ' + Math.round(goal) + ' g</span></div>' +
       '<div class="track"><div class="fill" style="width:' + Math.min(100, pct) + '%;background:' + (over ? 'var(--danger)' : NUT_COLOR[m[0]]) + '"></div></div></div>';
   }).join("");
-  document.getElementById("dayType").innerHTML = '<div class="daytype"><span class="badge" style="background:' + tg.color + ';color:#fff;">' + tg.label + '</span> ' + tg.strategy + coachMealHtml(tg.meal) +
+  document.getElementById("dayType").innerHTML = '<div class="daytype"><span class="badge" style="background:' + tg.color + ';color:#fff;">' + tg.label + '</span> ' + tg.strategy + planUnitHtml(tg.plan) + coachMealHtml(tg.meal) +
     (tg.exEstimated ? '<div class="hint" style="margin-top:4px;">* Trainings-kcal geschätzt – genauer mit "Verbrauch (kcal)" im Training der App.</div>' : '') + '</div>';
   document.getElementById("mealCards").innerHTML = MEALS.map(function(m) {
     var items = day.filter(function(e) { return mealOf(e) === m.id; });
@@ -1991,28 +1993,47 @@ function weightMap() {
 }
 function weightOn(date, wm) { for (var i = 0; i < 14; i++) { var d = dateAdd(date, -i); if (wm[d]) return wm[d]; } return null; }
 function lastWeight(wm) { var ks = Object.keys(wm).sort(); return ks.length ? wm[ks[ks.length - 1]] : null; }
+// ISO-Kalenderwoche und ISO-Jahr eines Datums
+function isoWeekOf(d) {
+  var t = new Date(d.getFullYear(), d.getMonth(), d.getDate()); t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7);
+  var y = t.getFullYear(), j4 = new Date(y, 0, 4);
+  return { kw: 1 + Math.round(((t - j4) / 86400000 - 3 + (j4.getDay() + 6) % 7) / 7), year: y };
+}
+// Plan-Tag zu einem Datum. "week" ist entweder die echte KW (Sheet-Tab "Plaene": 49, 50 ...)
+// oder eine laufende Nummer 1..n ab coach_bjoern_plan_start.
 function planDayFor(date) {
   var ps = load("coach_bjoern_plan_start", null), plan = load("coach_bjoern_custom_plan", []);
-  if (!ps || !Array.isArray(plan) || !plan.length) return null;
-  var target = parseIso(date), monday = new Date(target);
-  monday.setDate(target.getDate() - ((target.getDay() + 6) % 7));
-  var jan4 = new Date(ps.year, 0, 4), kw1 = new Date(jan4); kw1.setDate(jan4.getDate() - (jan4.getDay() + 6) % 7);
-  for (var i = 0; i < plan.length; i++) {
-    var w = plan[i]; if (w.isPlaceholder || !w.days) continue;
-    var mon = new Date(kw1); mon.setDate(kw1.getDate() + (ps.kw - 1 + w.week - 1) * 7);
-    if (isoLocal(mon) === isoLocal(monday)) {
-      for (var j = 0; j < w.days.length; j++) if (w.days[j].day === WEEKDAYS[target.getDay()]) return w.days[j];
-      return null;
+  if (!Array.isArray(plan) || !plan.length) return null;
+  var target = parseIso(date), iw = isoWeekOf(target), wd = WEEKDAYS[target.getDay()].toLowerCase();
+  var weeks = plan.filter(function(w) { return w && !w.isPlaceholder && Array.isArray(w.days); });
+  var absolute = weeks.some(function(w) { return num(w.week) > weeks.length; }) || (ps && weeks.length && num(weeks[0].week) === num(ps.kw) && num(ps.kw) > 1);
+  var hit = null;
+  weeks.forEach(function(w) {
+    var wk = num(w.week), match = false;
+    if (absolute) {
+      var yr = w.year ? num(w.year) : ps && ps.year ? (wk < num(ps.kw) ? num(ps.year) + 1 : num(ps.year)) : iw.year;
+      match = wk === iw.kw && yr === iw.year;
+    } else if (ps) {
+      var jan4 = new Date(ps.year, 0, 4), kw1 = new Date(jan4); kw1.setDate(jan4.getDate() - (jan4.getDay() + 6) % 7);
+      var mon = new Date(kw1); mon.setDate(kw1.getDate() + (num(ps.kw) - 1 + wk - 1) * 7);
+      var tm = new Date(target); tm.setDate(target.getDate() - (target.getDay() + 6) % 7);
+      match = isoLocal(mon) === isoLocal(tm);
     }
-  }
-  return null;
+    if (match) w.days.forEach(function(d) {
+      var dn = String(d.day || "").trim().toLowerCase();
+      if (!hit && dn && (dn === wd || dn.slice(0, 2) === wd.slice(0, 2))) hit = d;
+    });
+  });
+  return hit;
 }
+// Qualitaetseinheit nur am Inhalt erkennen (jeder Plantag hat inzwischen ein "workout"-Feld)
 function isQualityPlanDay(d) {
-  if (!d) return false;
-  if (d.workout && d.workout !== "...") return true;
-  return /schwelle|intervall|\bcv\b|tempo|test|sweet ?spot|qualit|fahrtspiel|berg|h(ue|\u00fc)gel|hiit|\bhit\b/i.test((d.title || "") + " " + (d.type || ""));
+  if (!d || d.type === "rest" || d.type === "strength") return false;
+  var carbs = d.meal && typeof d.meal === "object" ? String(d.meal.carbs || "").toLowerCase() : "";
+  if (carbs === "high") return true;
+  return /schwelle|intervall|\bcv\b|tempo(?!-?disziplin)|\btest\b|rampentest|sweet ?spot|qualit|fahrtspiel|berg(?!ab)|h(ue|\u00fc)gel|hiit|\bhit\b|30\/30|pyramide|x ?\d+ ?m\b|\d+ ?x ?\d+ ?'/i.test((d.title || "") + " " + (d.workout || ""));
 }
-function isHiitText(d) { return /hiit|\bhit\b|sprint|vo2|tabata/i.test((d.title || "") + " " + (d.workout || "")); }
+function isHiitText(d) { return /hiit|\bhit\b|sprint|vo2|tabata|30\/30/i.test((d.title || "") + " " + (d.workout || "")); }
 function parseDur(s) {
   s = String(s || "").trim(); if (!s) return 0;
   var p = s.split(/[:.]/).map(Number); if (p.some(isNaN)) return 0;
@@ -2049,7 +2070,7 @@ function sessionKcal(s, weight) {
   }
   return { k: Math.round(num(s.runKm) * weight), est: true };         // Laufen: ca. 1 kcal pro kg und km
 }
-var RANK = { rest: 0, kraft: 1, ausdauer: 2, schwelle: 3, hiit: 4 };
+var RANK = { rest: 0, kraft: 1, ausdauer: 2, moderat: 3, schwelle: 4, hiit: 5 };
 function dayInfo(date) {
   var wm = weightMap(), w = weightOn(date, wm) || lastWeight(wm) || 75;
   var plan = planDayFor(date), sessions = sessionsOf(date), type = "rest", ex = 0, est = false, planned = false;
@@ -2058,13 +2079,27 @@ function dayInfo(date) {
     var k = sessionKcal(s, w); ex += k.k; if (k.est) est = true;
   });
   if (strengthOn(date) && RANK.kraft > RANK[type]) type = "kraft";
-  if (!sessions.length && type === "rest" && plan && date >= isoLocal(new Date())) {
+  if (!sessions.length && type === "rest" && plan && date >= isoLocal(new Date()) && !plan.optional) {
     planned = true; // noch nichts erfasst -> Plan entscheidet (z.B. morgens vor der Einheit)
-    if (plan.type === "strength" || /kraft/i.test(plan.type || "")) type = "kraft";
+    if (plan.type === "rest") type = "rest";
+    else if (plan.type === "strength" || /kraft/i.test(plan.type || "")) type = "kraft";
     else if (isQualityPlanDay(plan)) type = isHiitText(plan) ? "hiit" : "schwelle";
-    else if (plan.type && plan.type !== "rest") type = "ausdauer";
+    else type = "ausdauer";
   }
-  return { type: type, exKcal: ex, est: est, planned: planned, weight: w, meal: plan && plan.meal ? plan.meal : null };
+  // Coach-Vorgabe "moderat" (z.B. CV, Rampentest): Schwellen-/HIIT-Tag wird auf moderat begrenzt,
+  // ein lockerer Tag mit "moderat" wird angehoben – auch wenn die Einheit schon erfasst ist
+  if (plan && plan.meal && typeof plan.meal === "object" && String(plan.meal.carbs || "").toLowerCase() === "moderat") {
+    if (type === "schwelle" || type === "hiit" || type === "ausdauer") type = "moderat";
+  }
+  return { type: type, exKcal: ex, est: est, planned: planned, weight: w, meal: plan && plan.meal ? plan.meal : null, plan: plan };
+}
+// Geplante Einheit des Tages (Titel, Dauer/km) aus dem Plan
+function planUnitHtml(p) {
+  if (!p) return "";
+  var icon = { run: "&#127939;", bike: "&#128690;", strength: "&#128170;", rest: "&#128564;" }[p.type] || "&#128197;";
+  var det = [p.dauer && p.dauer !== "-" ? p.dauer : "", num(p.km) > 0 ? fmt(num(p.km)) + " km" : ""].filter(Boolean).join(" &middot; ");
+  return '<div style="margin-top:6px;"><b>' + icon + ' Plan:</b> ' + esc(p.title || p.type || "") + (det ? ' <span class="hint">(' + det + ')</span>' : '') +
+    (p.optional ? ' <span class="hint">&ndash; optional, Ziel als Ruhetag</span>' : '') + '</div>';
 }
 // Mahlzeiten-Empfehlung des Coaches aus dem Plan (Feld "meal" pro Tag)
 function coachMealHtml(meal) {
@@ -2079,6 +2114,7 @@ function coachMealHtml(meal) {
 var TYPE_INFO = {
   hiit:     { label: "HIIT-Tag",                    color: "#e2531f", high: true },
   schwelle: { label: "Schwellentag",                color: "#d99100", high: true },
+  moderat:  { label: "Moderater Tag",               color: "#2a9d8f", high: true },
   ausdauer: { label: "Ausdauer / Fettstoffwechsel", color: "#1d86c4", high: false },
   kraft:    { label: "Krafttag",                    color: "#8e44ad", high: false },
   rest:     { label: "Ruhetag",                     color: "#8a8079", high: false }
@@ -2088,6 +2124,7 @@ function dayTargets(date) {
   var g = getGoals(), di = dayInfo(date), w = di.weight, ti = TYPE_INFO[di.type], carbs, strategy;
   switch (di.type) {
     case "hiit": carbs = g.hiit * w; strategy = "High Carb: ca. " + Math.round(carbs) + " g Kohlenhydrate, vor allem in der Mahlzeit vor und nach der Einheit."; break;
+    case "moderat": carbs = g.mod * w; strategy = "Moderat: ca. " + Math.round(carbs) + " g Kohlenhydrate, vor allem in der Mahlzeit vor der Einheit – der Rest des Tages bleibt low carb."; break;
     case "schwelle": carbs = g.thr * w; strategy = "Mehr Kohlenhydrate: ca. " + Math.round(carbs) + " g, gezielt rund um die Einheit."; break;
     case "ausdauer": carbs = g.end; strategy = "Low Carb: max. " + carbs + " g. Die lockere Einheit möglichst ohne Kohlenhydrate davor – das begünstigt die Fettverbrennung."; break;
     case "kraft": carbs = g.low; strategy = "Low Carb: max. " + carbs + " g, Eiweiß nach dem Training."; break;
@@ -2098,7 +2135,7 @@ function dayTargets(date) {
     base: g.base, exKcal: di.exKcal, exEstimated: di.est && di.exKcal > 0, kcal: kcal, protein: protein,
     carbs: carbs, carbsIsMax: !ti.high, fat: Math.max(0, (kcal - protein * 4 - carbs * 4) / 9),
     fiber: 30, sugar: kcal * 0.10 / 4, label: ti.label + (di.planned ? " (laut Plan)" : ""), color: ti.color,
-    strategy: strategy, type: di.type, weight: w, meal: di.meal
+    strategy: strategy, type: di.type, weight: w, meal: di.meal, plan: di.plan
   };
 }
 function avgTargets(dates) {
@@ -2303,7 +2340,7 @@ function proteinMealsPerDay(rows) {
 
 function renderAnalysis() {
   var end = getDate(), rows14 = dayStats(rangeDates(end, 14)), g = getGoals(), ts = typeStats(rows14);
-  var order = ["hiit", "schwelle", "ausdauer", "kraft", "rest"];
+  var order = ["hiit", "schwelle", "moderat", "ausdauer", "kraft", "rest"];
 
   // Kohlenhydrat-Strategie
   var present = order.filter(function(k) { return ts[k]; });
@@ -2354,10 +2391,10 @@ function renderAnalysis() {
   document.getElementById("goalTdeeBtn").style.display = wt.baseTdee ? "" : "none";
 
   // Ziele
-  [["gBase", g.base], ["gProt", String(g.prot).replace(".", ",")], ["gLow", g.low], ["gEnd", g.end], ["gThr", String(g.thr).replace(".", ",")], ["gHiit", String(g.hiit).replace(".", ",")], ["gWater", g.water], ["gWaterH", g.waterH]]
+  [["gBase", g.base], ["gProt", String(g.prot).replace(".", ",")], ["gLow", g.low], ["gEnd", g.end], ["gMod", String(g.mod).replace(".", ",")], ["gThr", String(g.thr).replace(".", ",")], ["gHiit", String(g.hiit).replace(".", ",")], ["gWater", g.water], ["gWaterH", g.waterH]]
     .forEach(function(x) { document.getElementById(x[0]).value = x[1]; });
   var w = dayInfo(end).weight;
-  document.getElementById("goalInfo").textContent = "Bei " + fmt(w) + " kg: Protein " + Math.round(g.prot * w) + " g, KH Schwelle ca. " + Math.round(g.thr * w) + " g, HIIT ca. " + Math.round(g.hiit * w) + " g. Fett ergibt sich aus den restlichen Kalorien.";
+  document.getElementById("goalInfo").textContent = "Bei " + fmt(w) + " kg: Protein " + Math.round(g.prot * w) + " g, KH Moderat ca. " + Math.round(g.mod * w) + " g, Schwelle ca. " + Math.round(g.thr * w) + " g, HIIT ca. " + Math.round(g.hiit * w) + " g. Fett ergibt sich aus den restlichen Kalorien.";
 
   document.getElementById("recs").innerHTML = buildRecommendations(rows14, pk, ts, wt, g);
   renderWhatIf(false);
@@ -2371,7 +2408,7 @@ function buildRecommendations(rows, pk, ts, wt, g) {
   var add = function(p, cls, title, text) { recs.push({ p: p, cls: cls, t: title, d: text }); };
 
   // Kohlenhydrat-Periodisierung
-  var low = ["rest", "kraft", "ausdauer"].filter(function(k) { return ts[k]; }), high = ["hiit", "schwelle"].filter(function(k) { return ts[k]; });
+  var low = ["rest", "kraft", "ausdauer"].filter(function(k) { return ts[k]; }), high = ["hiit", "schwelle", "moderat"].filter(function(k) { return ts[k]; });
   var lowN = low.reduce(function(s, k) { return s + ts[k].n; }, 0), lowHit = low.reduce(function(s, k) { return s + ts[k].hit; }, 0);
   var highN = high.reduce(function(s, k) { return s + ts[k].n; }, 0), highHit = high.reduce(function(s, k) { return s + ts[k].hit; }, 0);
   if (lowN >= 3 && lowHit / lowN < 0.6) {
@@ -2379,7 +2416,7 @@ function buildRecommendations(rows, pk, ts, wt, g) {
     add(1, "", "Low Carb an lockeren Tagen", "An Ruhe-, Kraft- und lockeren Ausdauertagen liegst du im Schnitt bei " + Math.round(lowAvg) + " g Kohlenhydraten – nur " + lowHit + " von " + lowN + " Tagen im Ziel. Brot, Nudeln und Süßes an diesen Tagen durch Gemüse, Eier, Fisch oder Nüsse ersetzen.");
   } else if (lowN >= 3) add(6, "good", "Low Carb klappt", lowHit + " von " + lowN + " lockeren Tagen im Kohlenhydrat-Ziel.");
   if (highN >= 1 && highHit / highN < 0.6) {
-    add(1, "", "Harte Einheiten besser versorgen", "An Schwellen- und HIIT-Tagen erreichst du das Kohlenhydrat-Ziel nur an " + highHit + " von " + highN + " Tagen. Vor der Einheit eine KH-Mahlzeit (z. B. Haferflocken, Reis, Kartoffeln), danach Kohlenhydrate plus Eiweiß – das sichert Leistung und Erholung.");
+    add(1, "", "Harte Einheiten besser versorgen", "An moderaten, Schwellen- und HIIT-Tagen erreichst du das Kohlenhydrat-Ziel nur an " + highHit + " von " + highN + " Tagen. Vor der Einheit eine KH-Mahlzeit (z. B. Haferflocken, Reis, Kartoffeln), danach Kohlenhydrate plus Eiweiß – das sichert Leistung und Erholung.");
   }
   if (ts.ausdauer && ts.ausdauer.n >= 2 && avg(ts.ausdauer.carbs) > g.end * 1.2) {
     add(2, "", "Fettstoffwechsel-Einheiten nüchterner", "Vor lockeren Ausdauereinheiten möglichst keine Kohlenhydrate – z. B. morgens vor dem Frühstück laufen oder nach einer eiweißreichen Mahlzeit. So trainierst du gezielt die Fettverbrennung.");
@@ -2431,14 +2468,14 @@ function buildRecommendations(rows, pk, ts, wt, g) {
 
 function saveGoals(fromTdee) {
   var g = { base: num(document.getElementById("gBase").value), prot: num(document.getElementById("gProt").value), low: num(document.getElementById("gLow").value),
-            end: num(document.getElementById("gEnd").value), thr: num(document.getElementById("gThr").value), hiit: num(document.getElementById("gHiit").value),
+            end: num(document.getElementById("gEnd").value), mod: num(document.getElementById("gMod").value), thr: num(document.getElementById("gThr").value), hiit: num(document.getElementById("gHiit").value),
             water: num(document.getElementById("gWater").value), waterH: num(document.getElementById("gWaterH").value) };
   if (g.water < 20 || g.water > 60) { toast("Wasser zwischen 20 und 60 ml/kg"); return; }
   if (g.waterH < 0 || g.waterH > 1500) { toast("Wasser pro Trainingsstunde 0–1.500 ml"); return; }
   if (fromTdee) { var wt = weightTrend(getDate()); if (wt.baseTdee) g.base = wt.baseTdee - 275; }
   if (g.base < 1200 || g.base > 4500) { toast("Grundziel zwischen 1.200 und 4.500 kcal"); return; }
   if (g.prot < 1 || g.prot > 3) { toast("Protein zwischen 1,0 und 3,0 g/kg"); return; }
-  if (g.low < 20 || g.end < 20 || g.thr <= 0 || g.hiit <= 0) { toast("Bitte alle Kohlenhydrat-Werte ausfüllen"); return; }
+  if (g.low < 20 || g.end < 20 || g.mod <= 0 || g.thr <= 0 || g.hiit <= 0) { toast("Bitte alle Kohlenhydrat-Werte ausfüllen"); return; }
   save(K.goals, g);
   toast("Ziele gespeichert");
   renderAll();
@@ -2488,7 +2525,7 @@ function calendarHtml(end) {
   });
   h += '</div><div class="cal-leg"><span><i style="background:#cdebd6"></i>im Ziel</span><span><i style="background:#cfe3f2"></i>deutlich darunter</span><span><i style="background:#f6c9c2"></i>darüber</span>' +
     '<span><i style="background:repeating-linear-gradient(45deg,#f1e6d8,#f1e6d8 3px,#faf3ea 3px,#faf3ea 6px)"></i>unvollständig</span>' +
-    ["hiit", "schwelle", "ausdauer", "kraft"].map(function(k) { return '<span><i style="background:' + TYPE_INFO[k].color + ';border-radius:50%;width:8px;height:8px;"></i>' + TYPE_INFO[k].label.replace(" / Fettstoffwechsel", "") + '</span>'; }).join("") +
+    ["hiit", "schwelle", "moderat", "ausdauer", "kraft"].map(function(k) { return '<span><i style="background:' + TYPE_INFO[k].color + ';border-radius:50%;width:8px;height:8px;"></i>' + TYPE_INFO[k].label.replace(" / Fettstoffwechsel", "") + '</span>'; }).join("") +
     '</div><div class="hint" style="margin-top:6px;">Tag antippen, um ihn in der Eingabe zu öffnen.</div>';
   return h;
 }
