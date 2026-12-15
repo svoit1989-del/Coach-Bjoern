@@ -2438,7 +2438,7 @@ function buildRecommendations(rows, pk, ts, wt, g) {
   var ext = sumExt(all), fatKnown = all.filter(function(e) { return e.ext && e.ext.satfat != null; }).reduce(function(s, e) { return s + e.fat; }, 0);
   if (ext.satfat.cover >= 0.5 && fatKnown > 0) {
     var satShare = ext.satfat.val / fatKnown;
-    if (satShare > 1 / 3) add(3, "", "Fettqualität verbessern", Math.round(satShare * 100) + " % deines Fetts sind gesättigt. Mehr Olivenöl, Nüsse, Avocado und fetten Fisch – das passt auch zur Dr.-Feil-Strategie (Omega-3 hoch).");
+    if (satShare > 1 / 3) add(3, "", "Fettqualität verbessern", Math.round(satShare * 100) + " % deines Fetts sind gesättigt. Mehr Olivenöl, Nüsse, Avocado und fetten Fisch" + (CB.profile().nutritionMode === "drfeil" ? " – das passt auch zur Dr.-Feil-Strategie (Omega-3 hoch)." : "."));
     else add(6, "good", "Gute Fettqualität", "Nur " + Math.round(satShare * 100) + " % deines Fetts sind gesättigt.");
   }
   // Wasser (nur Tage mit Eintrag, mind. 4)
@@ -2451,7 +2451,7 @@ function buildRecommendations(rows, pk, ts, wt, g) {
   }
   if (ext.salt.cover >= 0.5 && ext.salt.val / n > 6) add(4, "", "Salz im Blick", "Ø " + fmt(ext.salt.val / n) + " g Salz pro Tag aus verpackten Produkten – Orientierung höchstens 6 g.");
   // Gewicht
-  var goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight), curW = wt.pts.length ? wt.pts[wt.pts.length - 1].w : null;
+  var goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight) || num(CB.profile().goalWeight), curW = wt.pts.length ? wt.pts[wt.pts.length - 1].w : null;
   if (wt.pts.length >= 8 && curW) {
     if (wt.perWeek < -0.75) add(1, "", "Abnahme zu schnell", "Trend " + fmt(wt.perWeek) + " kg pro Woche – das kostet Regeneration. Etwa " + Math.round((-wt.perWeek - 0.5) * KCAL_PER_KG / 7 / 50) * 50 + " kcal mehr pro Tag, bevorzugt an harten Tagen.");
     else if (goalW && curW > goalW + 0.3 && wt.perWeek > 0.1) add(2, "", "Gewicht steigt", "Trend +" + fmt(wt.perWeek) + " kg pro Woche, Ziel " + fmt(goalW) + " kg. An Ruhe- und lockeren Tagen etwa 250 kcal weniger reichen für einen moderaten Rückgang.");
@@ -2599,7 +2599,7 @@ function renderWhatIf(reset) {
 
   var mid = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, wi.weeks, 0);
   var low = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, wi.weeks, 150), high = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, wi.weeks, -150);
-  var goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight) || 69, endW = mid[mid.length - 1], rate = mid[1] - mid[0];
+  var endW = mid[mid.length - 1], goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight) || num(CB.profile().goalWeight) || endW, rate = mid[1] - mid[0];
   // Wann wird das Zielgewicht erreicht? (bis zu einem Jahr vorausrechnen)
   var longRun = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, 52, 0), hitWeek = -1;
   if (wi.w0 > goalW) { for (var i = 1; i < longRun.length; i++) if (longRun[i] <= goalW) { hitWeek = i; break; } }

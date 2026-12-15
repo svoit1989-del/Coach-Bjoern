@@ -278,7 +278,7 @@
   <h1>&#127939; Coach Bjoern <button type="button" id="cbProfileBadge" class="cb-badge" onclick="CB.showProfile()" style="border:0;cursor:pointer;vertical-align:middle;margin-left:6px;" title="Profil"></button></h1>
   <div class="header-stats">
     <span id="currentWeekDisp">KW 26</span>
-    <span id="weightStatus">74 kg &#8594; 69 kg</span>
+    <span id="weightStatus">-</span>
   </div>
 </header>
 
@@ -299,7 +299,7 @@
 <!-- START -->
 <section id="start" class="tab-page active">
   <div class="hero-card">
-    <div class="hero-greeting">Guten Morgen, Stefan</div>
+    <div class="hero-greeting">Guten Morgen</div>
     <div class="hero-date" id="heroDate"></div>
     <div class="hero-status-row">
       <div class="hero-status-dot" id="heroStatusDot" style="background:#4caf50;"></div>
@@ -554,7 +554,7 @@
   </div>
   <div class="card">
     <h2>Eingenommen</h2>
-    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:8px;">Dr.-Feil-Protokoll</p>
+    <p id="nutritionModeLabel" style="font-size:0.82rem;color:var(--muted);margin-bottom:8px;">Dr.-Feil-Protokoll</p>
     <label>Datum</label><input id="nutritionDate" type="date">
 
     <div style="margin-top:14px;">
@@ -583,13 +583,13 @@
 <section id="athlete" class="tab-page">
 
   <div class="athlete-hero">
-    <div class="athlete-avatar">S</div>
-    <div class="athlete-name">Stefan</div>
-    <div class="athlete-tagline">Triathlon-Aufbau &middot; Fokus: 10km-Pace &amp; Gewicht</div>
+    <div class="athlete-avatar" id="athAvatar">?</div>
+    <div class="athlete-name" id="athName"></div>
+    <div class="athlete-tagline" id="athTagline"></div>
   </div>
 
   <div class="card">
-    <h2>&#127937; Weg nach Oberhof</h2>
+    <h2 id="athRoadTitle">&#127937; Weg zum Ziel</h2>
     <div id="athRoad"></div>
   </div>
 
@@ -719,7 +719,7 @@
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#9878; Gewicht</td>
           <td style="padding:10px 6px;text-align:center;"><span id="currentWeightDisplay" style="font-weight:700;">-</span><div style="font-size:0.65rem;color:#3a6a8a;">im Heute-Tab</div></td>
-          <td style="padding:10px 6px;text-align:center;"><input id="goalWeight" type="number" step="0.1" value="69" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;" inputmode="decimal"></td>
+          <td style="padding:10px 6px;text-align:center;"><input id="goalWeight" type="number" step="0.1" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;" inputmode="decimal"></td>
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#10084;&#65039; HFmax</td>
@@ -727,8 +727,8 @@
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#128205; 10km Pace</td>
-          <td style="padding:10px 6px;text-align:center;"><input id="current10kPace" value="4:55" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
-          <td style="padding:10px 6px;text-align:center;"><input id="goal10kPace" value="4:35" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
+          <td style="padding:10px 6px;text-align:center;"><input id="current10kPace" placeholder="5:30" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
+          <td style="padding:10px 6px;text-align:center;"><input id="goal10kPace" placeholder="5:00" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#10067; Differenz</td>
@@ -1032,7 +1032,7 @@ function exportWeekICS(planWeek) {
   var lines = [];
   lines.push("BEGIN:VCALENDAR");
   lines.push("VERSION:2.0");
-  lines.push("PRODID:-//Coach Bjoern//Stefan//DE");
+  lines.push("PRODID:-//Coach Bjoern//" + (CB.profile().name || "Profil").replace(/[^A-Za-z0-9]/g, "") + "//DE");
   lines.push("CALSCALE:GREGORIAN");
   lines.push("METHOD:PUBLISH");
   lines.push("X-WR-CALNAME:Coach Bjoern KW" + kw);
@@ -1088,7 +1088,7 @@ function exportWeekICS(planWeek) {
     var descStr = descParts.join("\n");
 
     // Unique UID: timestamp + week + day index
-    var uid = "coachbjoern-" + now.getTime() + "-w" + planWeek + "-d" + j + "@stefan";
+    var uid = "coachbjoern-" + now.getTime() + "-w" + planWeek + "-d" + j + "@" + CB.profile().profileId;
 
     lines.push("BEGIN:VEVENT");
     lines.push("UID:" + uid);
@@ -1822,7 +1822,7 @@ function runCoachAnalysis() {
   try {
     // Gewicht + Beschwerden: heutiges Formular, sonst letzter gespeicherter Tagescheck
     var weight = getCurrentWeight();
-    var goalW  = caNum(caFieldVal("goalWeight")) || 69;
+    var goalW  = caNum(caFieldVal("goalWeight")) || cbGoalW();
     var formD  = collectData();
     var complaint = getComplaintStatus(formD);
     if (!complaint.score) {
@@ -1925,8 +1925,8 @@ function loadData() {
 }
 function updateHeaderStats() {
   var wi = getCurrentWeightInfo();
-  var gw = document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : "69";
-  document.getElementById("weightStatus").textContent = (wi ? fmtKg(wi.kg) : "-") + " kg \u2192 " + String(gw || "69").replace(".", ",") + " kg";
+  var gw = document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : "";
+  document.getElementById("weightStatus").textContent = (wi ? fmtKg(wi.kg) : "-") + " kg \u2192 " + (gw ? String(gw).replace(".", ",") + " kg" : "Ziel offen");
 }
 
 // ============================================================
@@ -2057,7 +2057,7 @@ function getPlanWeekTargetKm() {
 function updateAnalysis() {
   var km     = getWeeklyKm();
   var weight = getCurrentWeight();
-  var goalW  = parseFloat(document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : 69) || 69;
+  var goalW  = parseFloat(document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : 0) || cbGoalW();
   var pace   = document.getElementById("runPace") ? document.getElementById("runPace").value : "-";
   var energy = document.getElementById("energy") ? document.getElementById("energy").value : "-";
   var battery= document.getElementById("bodyBattery") ? document.getElementById("bodyBattery").value : "-";
@@ -2689,9 +2689,13 @@ function sheetsLoadCoachData(silent) {
 var TC_CORE_HEADERS = ["Datum","Gewicht kg","Energie","Motivation","Stress","Muskelkater","Notizen"];
 var TC_CORE_FIELDS  = ["currentWeight","energy","motivation","stress","soreness","recoveryNotes"];
 var TC_COLS_KEY     = "coach_bjoern_tc_cols";
-var TC_DEFAULT_DEFS = [
+// Standard-Abfragen, solange der Coach im Tab Coach nichts festlegt:
+// migriertes Altprofil behaelt Wade links/rechts, neue Profile eine allgemeine Skala.
+var TC_DEFAULT_DEFS = CB.profile().migratedAt ? [
   { name: "Wade links",  type: "skala", hint: "0 = kein Schmerz" },
   { name: "Wade rechts", type: "skala", hint: "0 = kein Schmerz" }
+] : [
+  { name: "Beschwerden", type: "skala", hint: "0 = keine" }
 ];
 var TC_LEGACY_IDS = { "wade links": "calfLeft", "wade rechts": "calfRight" };
 
@@ -2717,7 +2721,7 @@ function getCheckDefs() {
 
 function getTcCols() {
   try { var c = JSON.parse(store.getRaw(TC_COLS_KEY)); if (Array.isArray(c) && c.length) return c; } catch(e) {}
-  return ["Wade links", "Wade rechts"]; // entspricht dem bisherigen Sheet
+  return TC_DEFAULT_DEFS.map(function(d) { return d.name; }); // Altprofil: entspricht dem bisherigen Sheet
 }
 
 function addTcCols(names) {
@@ -2732,6 +2736,7 @@ function addTcCols(names) {
   if (changed) _sheetsStructureOk = false;
   return changed;
 }
+SHEET_TABS["Tagescheck"].headers = TC_CORE_HEADERS.concat(getTcCols());
 
 function renderDynamicChecks() {
   var box = document.getElementById("dynamicChecks");
@@ -2900,7 +2905,7 @@ var COACH_QUOTES = [
   "Ein Ruhetag ist kein verlorener Tag. Er ist Investition.",
   "Kadenz ueber 170 spm - dein Ziel bei jedem Lauf.",
   "Protein direkt nach dem Training. Kein Verhandeln.",
-  "Wade im gruenen Bereich? Dann volle Kraft voraus!",
+  "Beschwerde-Ampel auf Gruen? Dann volle Kraft voraus!",
   "Long Run auf Donnerstag - Struktur bringt Fortschritt."
 ];
 
@@ -2979,7 +2984,7 @@ function updateStartPage() {
   var h = now.getHours();
   var greet = h < 12 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend";
   var greetEl = document.querySelector(".hero-greeting");
-  if (greetEl) greetEl.textContent = greet + ", Stefan";
+  if (greetEl) greetEl.textContent = greet + (CB.profile().name ? ", " + CB.profile().name : "");
 
   function setEl(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; }
 
@@ -2995,7 +3000,7 @@ function updateStartPage() {
   }
 
   var weight = caNum(d.currentWeight) > 30 ? caNum(d.currentWeight) : getCurrentWeight();
-  var goalW  = parseFloat(d.goalWeight    || 69);
+  var goalW  = parseFloat(d.goalWeight) || cbGoalW();
   setEl("tileWeight",    fmtKg(weight) + " kg");
   setEl("tileWeightSub", fmtKg(weight - goalW) + " kg bis Ziel");
 
@@ -3302,10 +3307,23 @@ function saveDateEntry(dateFieldId, fields) {
 // ============================================================
 // ATHLET-GRAFIKEN (SVG) UND 10-KM-PROGNOSE
 // ============================================================
-var RACE_DATE = new Date(2027, 4, 22); // Rennsteiglauf Halbmarathon, Oberhof -> Schmiedefeld
+// Zielgewicht ohne Eintrag: Profilwert, sonst letztes gemessenes Gewicht (= kein Abstand)
+function cbGoalW() {
+  var g = parseFloat(String(CB.profile().goalWeight || "").replace(",", "."));
+  if (g > 30) return g;
+  var ks = store.keys().filter(function(k) { return k.indexOf("date_entry_todayDate_") === 0; }).sort().reverse();
+  for (var i = 0; i < ks.length; i++) { try { var w = parseFloat(JSON.parse(store.getRaw(ks[i])).currentWeight); if (w > 30) return w; } catch(e) {} }
+  return 0;
+}
+// Wettkampf kommt aus dem Profil (naechstes Ziel mit Datum), sonst kein Countdown
+function cbRaceDate() {
+  var g = CB.mainGoal(), m = g && g.date && g.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+var RACE_DATE = cbRaceDate();
 function athIso(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
 function athMonday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
-function athWeeksToRace() { return Math.round((athMonday(RACE_DATE) - athMonday(new Date())) / (7 * 86400000)); }
+function athWeeksToRace() { if (!RACE_DATE) return null; return Math.round((athMonday(RACE_DATE) - athMonday(new Date())) / (7 * 86400000)); }
 function athPhase(w) {
   if (w < 0) return ["Regeneration", "#9e9e9e"]; if (w === 0) return ["Rennwoche", "#e53935"]; if (w <= 2) return ["Tapering", "#ffb300"];
   if (w <= 8) return ["Aufbau 2", "#ff7043"]; if (w <= 16) return ["Aufbau 1", "#29b6f6"]; return ["Grundlage", "#4caf50"];
@@ -3336,9 +3354,13 @@ function athDay(date) {
   return o;
 }
 
-// ---- 1) Weg nach Oberhof: stilisiertes Hoehenprofil mit Phasen und Standort ----
+// ---- 1) Weg zum Wettkampf (Ziel aus dem Profil): stilisiertes Hoehenprofil mit Phasen und Standort ----
 function renderRaceRoad() {
   var box = document.getElementById("athRoad"); if (!box) return;
+  var goal = CB.mainGoal();
+  var tt = document.getElementById("athRoadTitle");
+  if (tt) tt.innerHTML = "&#127937; " + (goal && goal.place ? "Weg nach " + CB.esc(goal.place.split(/\s*(?:->|\u2192)\s*/)[0]) : "Weg zum Ziel");
+  if (!RACE_DATE) { box.innerHTML = '<div style="font-size:0.85rem;color:var(--muted);">Noch kein Wettkampf mit Datum eingetragen. <a href="#" onclick="CB.showProfile();return false;" style="color:var(--accent);">Im Profil ergaenzen</a></div>'; return; }
   var w = athWeeksToRace(), ph = athPhase(w), SPAN = 32, W = 340, H = 150, x0 = 12, x1 = 318, base = 112;
   var prof = [0.42, 0.50, 0.46, 0.60, 0.55, 0.70, 0.66, 0.82, 0.78, 0.95, 0.88, 1.0, 0.86, 0.72, 0.60, 0.44, 0.34]; // stilisiert, kein echtes Profil
   var px = function(i) { return x0 + i / (prof.length - 1) * (x1 - x0); }, py = function(v) { return base - v * 70; };
@@ -3361,9 +3383,9 @@ function renderRaceRoad() {
   svg += '<circle cx="' + cx + '" cy="' + cy + '" r="14" fill="url(#youGlow)"/><circle cx="' + cx + '" cy="' + cy + '" r="5.5" fill="' + ph[1] + '" stroke="#fff" stroke-width="2"/>';
   svg += '<text x="' + Math.min(W - 40, Math.max(30, cx)) + '" y="' + (cy - 14) + '" text-anchor="middle" font-size="9" font-weight="700" fill="#f5f6f7">Du bist hier</text></svg>';
   var raceTxt = RACE_DATE.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  box.innerHTML = '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;"><span style="font-size:2rem;font-weight:800;line-height:1;">' + (w >= 0 ? w : 0) + '</span><span style="font-size:0.9rem;color:var(--muted);">' + (w === 1 ? 'Woche' : 'Wochen') + ' bis Oberhof</span>' +
+  box.innerHTML = '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;"><span style="font-size:2rem;font-weight:800;line-height:1;">' + (w >= 0 ? w : 0) + '</span><span style="font-size:0.9rem;color:var(--muted);">' + (w === 1 ? 'Woche' : 'Wochen') + ' bis ' + CB.esc(goal ? (goal.place ? goal.place.split(/\s*(?:->|\u2192)\s*/)[0] : goal.name) : 'zum Ziel') + '</span>' +
     '<span style="margin-left:auto;background:' + ph[1] + ';color:#0a1a0a;border-radius:8px;padding:3px 10px;font-size:0.75rem;font-weight:800;">' + ph[0] + '</span></div>' + svg +
-    '<div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Rennsteiglauf Halbmarathon am ' + raceTxt + ' &middot; Profil stilisiert</div>';
+    '<div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">' + CB.esc(goal ? goal.name : "Wettkampf") + ' am ' + raceTxt + ' &middot; Profil stilisiert</div>';
 }
 
 // ---- 2) Trainings-Kalender: 12 Wochen als Farbfelder ----
@@ -3399,7 +3421,7 @@ function renderWeightSvg() {
   var wm = athWeights(), N = 84, today = new Date(), pts = [];
   for (var i = N - 1; i >= 0; i--) { var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i), w = wm[athIso(d)]; if (w) pts.push({ x: N - 1 - i, w: w }); }
   if (pts.length < 2) { box.innerHTML = '<div style="text-align:center;color:var(--muted);font-size:0.8rem;padding:24px;background:var(--surface-2);border-radius:10px;border:1px dashed #444;">Noch zu wenige Gewichtswerte. Trag dein Gewicht im Tagescheck ein.</div>'; return; }
-  var goalEl = document.getElementById("goalWeight"), goal = athNum(goalEl ? goalEl.value : 69) || 69;
+  var goalEl = document.getElementById("goalWeight"), goal = athNum(goalEl ? goalEl.value : 0) || cbGoalW();
   var avgPts = pts.map(function(p) { var near = pts.filter(function(q) { return q.x <= p.x && q.x > p.x - 7; }); return { x: p.x, w: near.reduce(function(s, q) { return s + q.w; }, 0) / near.length }; });
   var all = pts.map(function(p) { return p.w; }).concat([goal]), mn = Math.min.apply(null, all) - 0.5, mx = Math.max.apply(null, all) + 0.5;
   var W = 340, H = 170, pl = 30, pr = 8, pt = 10, pb = 20, X = function(x) { return pl + x / (N - 1) * (W - pl - pr); }, Y = function(w) { return pt + (H - pt - pb) * (1 - (w - mn) / (mx - mn)); };
@@ -3448,7 +3470,7 @@ function wf10Defaults() {
   var wm = athWeights(), ks = Object.keys(wm).sort(), w0 = ks.length ? wm[ks[ks.length - 1]] : 74, km = 0, start = athMonday(new Date());
   for (var i = 1; i <= 28; i++) { var d = new Date(start); d.setDate(start.getDate() - i); km += athDay(athIso(d)).run; }
   var avgKm = Math.round(km / 4) || 20, weeks = Math.max(4, Math.min(30, athWeeksToRace() || 12));
-  var goalEl = document.getElementById("goalWeight"), goalW = athNum(goalEl ? goalEl.value : 69) || 69;
+  var goalEl = document.getElementById("goalWeight"), goalW = athNum(goalEl ? goalEl.value : 0) || cbGoalW();
   return { w0: w0, weight: Math.round(Math.min(w0, Math.max(goalW, w0 - 0.25 * weeks)) * 2) / 2, avgKm: avgKm, km: avgKm, q: 1, weeks: weeks,
            p0: wf10Pace((document.getElementById("current10kPace") || {}).value), goal: wf10Pace((document.getElementById("goal10kPace") || {}).value) };
 }
@@ -3484,7 +3506,7 @@ function renderWhatIf10(reset) {
   el("wf10Chart").innerHTML = svg;
   var dPace = pEnd - s.p0, toGoal = pEnd - s.goal, notes = [];
   var wPart = s.p0 * (Math.pow(s.weight / s.w0, 0.9) - 1), tPart = dPace - wPart;
-  if (s.q === 2) notes.push("Zwei harte Einheiten pro Woche: Deine Regel ist höchstens ein CV-Lauf. Mehr Intensität erhöht das Verletzungsrisiko, vor allem für die Wade.");
+  if (s.q === 2) notes.push("Zwei harte Einheiten pro Woche erhöhen das Verletzungsrisiko deutlich – meist reicht eine.");
   if (s.km > s.avgKm * 1.1) notes.push("Von " + s.avgKm + " auf " + s.km + " km braucht bei höchstens +10 % pro Woche etwa " + Math.ceil(Math.log(s.km / s.avgKm) / Math.log(1.1)) + " Wochen Anlauf.");
   if (s.w0 - s.weight > 0.5 * s.weeks) notes.push("Mehr als 0,5 kg Abnahme pro Woche kostet Trainingsqualität – der Gewinn auf dem Papier kommt dann nicht an.");
   if (s.q === 0) notes.push("Ohne Qualitätseinheit fehlt der Tempo-Reiz – das Modell rechnet deshalb mit weniger Fortschritt.");
@@ -3492,7 +3514,7 @@ function renderWhatIf10(reset) {
     '<div style="font-size:0.85rem;margin-top:2px;">' + wf10Fmt(pEnd) + ' min/km &middot; ' + (dPace < 0 ? Math.round(-dPace) + ' s/km schneller' : Math.round(dPace) + ' s/km langsamer') + ' als heute (' + wf10Fmt(s.p0) + ')</div>' +
     '<div style="font-size:0.85rem;margin-top:4px;">' + (toGoal <= 0 ? '<b style="color:#66d16a;">Ziel ' + wf10Fmt(s.goal) + '/km erreicht</b> (' + Math.round(-toGoal) + ' s/km Reserve)' : 'Bis zum Ziel ' + wf10Fmt(s.goal) + '/km fehlen noch <b>' + Math.round(toGoal) + ' s/km</b>') + '</div>' +
     '<div style="font-size:0.8rem;color:var(--muted);margin-top:6px;">Davon Training: ' + (tPart <= 0 ? '−' : '+') + Math.abs(Math.round(tPart)) + ' s/km &middot; Gewicht: ' + (wPart <= 0 ? '−' : '+') + Math.abs(Math.round(wPart)) + ' s/km</div>' +
-    '<div style="font-size:0.85rem;margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);">Halbmarathon flach: <b>' + wf10Fmt(hm) + '</b> (' + wf10Fmt(hm / 21.0975) + '/km). Der Rennsteig ist wellig – dort eher einige Minuten mehr.</div>' +
+    '<div style="font-size:0.85rem;margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);">Halbmarathon flach: <b>' + wf10Fmt(hm) + '</b> (' + wf10Fmt(hm / 21.0975) + '/km).</div>' +
     notes.map(function(n) { return '<div style="font-size:0.8rem;background:var(--surface-2);border-left:3px solid #ffb300;border-radius:8px;padding:7px 9px;margin-top:8px;">' + n + '</div>'; }).join("") +
     '<div style="font-size:0.7rem;color:var(--muted);margin-top:8px;">Grobe Modellrechnung zur Orientierung, keine Zusage. Schlaf, Gesundheit und Tagesform sind nicht eingerechnet.</div>';
 }
@@ -3724,7 +3746,7 @@ function updateAthleteTab() {
   // Profil
   // Heute eingetragen > zuletzt eingetragenes Gewicht > Standardwert
   var weight  = parseFloat(d.currentWeight) || (function() { var wm = athWeights(), ks = Object.keys(wm).sort(); return ks.length ? wm[ks[ks.length - 1]] : 74; })();
-  var goalW   = parseFloat(d.goalWeight    || 69);
+  var goalW   = parseFloat(d.goalWeight) || cbGoalW();
   setEl("athProfileWeight",     weight + " kg");
   setEl("athProfileGoalWeight", goalW + " kg");
   setEl("athProfilePace",       d.current10kPace || "-");
@@ -3772,7 +3794,7 @@ function updateAthleteTab() {
 function updateGoalDiff() {
   var wInfo = getCurrentWeightInfo();
   var curW  = wInfo ? wInfo.kg : 74;
-  var goalW = parseFloat(document.getElementById("goalWeight")    ? document.getElementById("goalWeight").value    : 69) || 69;
+  var goalW = parseFloat(document.getElementById("goalWeight")    ? document.getElementById("goalWeight").value    : 0) || cbGoalW();
   var curWDisplayEl = document.getElementById("currentWeightDisplay");
   if (curWDisplayEl) {
     curWDisplayEl.textContent = wInfo ? fmtKg(curW) + " kg" : "-";
@@ -3791,8 +3813,8 @@ function updateGoalDiff() {
     }
   }
   // Pace diff (simple string compare mm:ss)
-  var curP  = document.getElementById("current10kPace") ? document.getElementById("current10kPace").value : "4:55";
-  var goalP = document.getElementById("goal10kPace")    ? document.getElementById("goal10kPace").value    : "4:35";
+  var curP  = document.getElementById("current10kPace") ? document.getElementById("current10kPace").value : "";
+  var goalP = document.getElementById("goal10kPace")    ? document.getElementById("goal10kPace").value    : "";
   var pEl = document.getElementById("paceDiff");
   if (pEl && curP && goalP) {
     function paceToSec(p) { var parts = p.split(":"); return parseInt(parts[0]||0)*60 + parseInt(parts[1]||0); }
@@ -3910,6 +3932,21 @@ function renderProfileUi() {
   CB.applyTheme(true);
   var b = document.getElementById("cbProfileBadge");
   if (b) b.textContent = p.name || "Profil";
+  var setT = function(id, t) { var el = document.getElementById(id); if (el) el.textContent = t; };
+  setT("athAvatar", (p.name || "?").charAt(0).toUpperCase());
+  setT("athName", p.name || "");
+  var g = CB.mainGoal();
+  setT("athTagline", p.tagline || (g ? "Ziel: " + g.name : ""));
+  setT("nutritionModeLabel", p.nutritionMode === "drfeil" ? "Dr.-Feil-Protokoll" : "Taegliche Basics");
+  // Zielwerte: Profil <-> Felder im Tab Auswertung (Felder haben Vorrang, wenn schon gespeichert)
+  [["goalWeight", "goalWeight"], ["current10kPace", "pace10kNow"], ["goal10kPace", "pace10kGoal"]].forEach(function(m) {
+    var el = document.getElementById(m[0]); if (!el) return;
+    if (!el.value && p[m[1]]) el.value = p[m[1]];
+    if (!el._cbBound) {
+      el._cbBound = true;
+      el.addEventListener("change", function() { var q = CB.profile(); q[m[1]] = el.value.trim(); q.profileDirty = true; CB.saveProfile(q); });
+    }
+  });
   var sum = document.getElementById("profileSummary");
   if (sum) {
     var st = { "": "Fragebogen offen", neu: "neu &ndash; wartet auf das Erstgespraech", review: "review &ndash; Coach fragt nach", bestaetigt: "bestaetigt" }[p.status || ""] || CB.esc(p.status);
