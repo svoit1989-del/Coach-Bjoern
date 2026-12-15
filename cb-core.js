@@ -275,18 +275,21 @@
   };
   CB.importBackup = function (b, opts) {
     opts = opts || {};
-    var n = 0;
+    var n = 0, cur = CB.profile();
+    if (opts.restoreProfile && b.profile) {
+      var np = b.profile;
+      // Frisches Geraet: Profil-ID aus dem Backup uebernehmen (Sheet ist an sie gebunden).
+      // Eingerichtetes Geraet: Namespace bleibt.
+      if (cur.setupDone || !np.profileId) np.profileId = cur.profileId;
+      if (cur.sync && (!np.sync || !np.sync.token)) np.sync = Object.assign({}, np.sync || {}, { token: (cur.sync || {}).token || "" });
+      if (!np.sync || (!np.sync.url && cur.sync && cur.sync.url)) np.sync = cur.sync;
+      np.setupDone = true;
+      CB.saveProfile(np);
+    }
     Object.keys(b.data).forEach(function (k) {
       if (CB.SECRET_KEYS.indexOf(k) !== -1 && !opts.withSecrets) return;
       store.setRaw(k, b.data[k]); n++;
     });
-    if (opts.restoreProfile && b.profile) {
-      var cur = CB.profile();
-      var np = b.profile;
-      np.profileId = cur.profileId;                 // Namespace bleibt
-      if (cur.sync && (!np.sync || !np.sync.token)) np.sync = cur.sync;  // Token nicht ueberschreiben
-      CB.saveProfile(np);
-    }
     return n;
   };
 
@@ -295,7 +298,7 @@
   CB.profileSetupPayload = function (p, withToken) {
     p = p || CB.profile();
     var o = {
-      v: 1, name: p.name, theme: p.theme, disciplines: p.disciplines, hasGarmin: p.hasGarmin,
+      v: 1, profileId: p.profileId, name: p.name, theme: p.theme, disciplines: p.disciplines, hasGarmin: p.hasGarmin,
       nutritionMode: p.nutritionMode, goals: p.goals, weatherLocation: p.weatherLocation,
       sync: { mode: p.sync.mode, url: p.sync.url, token: withToken ? p.sync.token : "", clientId: p.sync.clientId, sheetId: p.sync.sheetId }
     };

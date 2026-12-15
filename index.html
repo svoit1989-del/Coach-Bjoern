@@ -762,11 +762,8 @@
     <h2 style="color:#34a853;">&#128202; Google Sheet</h2>
     <p style="font-size:0.82rem;color:var(--muted);margin-bottom:6px;">Jede gespeicherte Eingabe landet automatisch im Sheet. Coach Bjoern liest dort mit und schreibt Plan und Coach-Notizen zurueck.</p>
     <div id="sheetsStatus" style="font-size:0.8rem;margin:8px 0;"></div>
-    <label>OAuth Client-ID</label>
-    <input id="sheetsClientId" placeholder="....apps.googleusercontent.com">
-    <label>Sheet-ID oder Sheet-URL</label>
-    <input id="sheetsSheetId" placeholder="https://docs.google.com/spreadsheets/d/...">
-    <button class="btn secondary" id="sheetsSaveBtn">Einstellungen speichern</button>
+    <div id="sheetsConnInfo" style="font-size:0.8rem;color:var(--muted);margin-bottom:8px;"></div>
+    <button class="btn secondary" id="sheetsSaveBtn">Verbindung einrichten (Profil)</button>
     <button class="btn" id="sheetsSyncBtn" style="background:linear-gradient(180deg,#4fc26b 0%,#34a853 55%,#2a8a44 100%);">Verbinden &amp; synchronisieren</button>
     <button class="btn secondary" id="sheetsDisconnectBtn" style="margin-top:8px;">Verbindung trennen</button>
   </div>
@@ -2119,11 +2116,15 @@ var SECTION_SYNC_MAP = {
 };
 
 // ---------- Konfiguration & Status ----------
+// Verbindung (Apps Script oder OAuth) steht im Profil; hier liegt nur noch lastSync.
 function getSheetsConfig() {
-  try { return JSON.parse(store.getRaw(SHEETS_CONFIG_KEY)) || {}; } catch(e) { return {}; }
+  var c = {};
+  try { c = JSON.parse(store.getRaw(SHEETS_CONFIG_KEY)) || {}; } catch(e) {}
+  var s = CB.sync.cfg();
+  return { mode: CB.sync.mode(), clientId: s.clientId || "", sheetId: s.sheetId || "", lastSync: c.lastSync };
 }
-function saveSheetsConfigObj(cfg) { store.setRaw(SHEETS_CONFIG_KEY, JSON.stringify(cfg)); }
-function sheetsConfigured() { var c = getSheetsConfig(); return !!(c.clientId && c.sheetId); }
+function saveSheetsConfigObj(cfg) { store.setRaw(SHEETS_CONFIG_KEY, JSON.stringify({ lastSync: cfg.lastSync })); }
+function sheetsConfigured() { return CB.sync.configured(); }
 
 function setSheetsStatus(msg, kind) {
   var el = document.getElementById("sheetsStatus");
@@ -2135,13 +2136,16 @@ function setSheetsStatus(msg, kind) {
 
 function renderSheetsStatus() {
   var c = getSheetsConfig();
-  if (!c.clientId || !c.sheetId) { setSheetsStatus("Nicht eingerichtet - Client-ID und Sheet eintragen.", "info"); return; }
+  var sum = document.getElementById("sheetsConnInfo");
+  if (sum) sum.textContent = "Verbindung: " + CB.sync.describe();
+  if (!sheetsConfigured()) { setSheetsStatus("Nicht eingerichtet - Script-URL und Token im Profil eintragen.", "info"); return; }
   if (c.lastSync) setSheetsStatus("Zuletzt synchronisiert: " + new Date(c.lastSync).toLocaleString("de-DE"), "ok");
   else setSheetsStatus("Eingerichtet, noch nicht synchronisiert.", "warn");
 }
 
 function restoreSheetsSettings() {
   var c = getSheetsConfig();
+  if (!document.getElementById("sheetsClientId")) return;
   var cidEl = document.getElementById("sheetsClientId");
   var sidEl = document.getElementById("sheetsSheetId");
   if (cidEl && c.clientId) cidEl.value = c.clientId;
@@ -2182,6 +2186,7 @@ function getStoredSheetsToken() {
 function gisReady() { return !!(window.google && google.accounts && google.accounts.oauth2); }
 
 function preloadGis() {
+  if (!CB.sync.usesOAuth()) return;
   // Die Bibliothek muss VOR dem Tippen auf "Speichern" geladen sein, sonst blockiert
   // der Browser das Google-Anmeldefenster (Popups nur direkt nach einer Nutzeraktion).
   if (!sheetsConfigured()) return;
@@ -2224,6 +2229,7 @@ function initGisTokenClient() {
 }
 
 function withSheetsToken(cb) {
+  if (!CB.sync.usesOAuth()) { cb("script"); return; } // Apps Script: Token steckt in der Anfrage
   var t = getStoredSheetsToken();
   if (t) { cb(t.access_token); return; }
   if (!_gisTokenClient) initGisTokenClient();
@@ -2238,6 +2244,14 @@ function withSheetsToken(cb) {
 }
 
 function sheetsDisconnect() {
+  if (!CB.sync.usesOAuth()) {
+    if (!confirm("Sync-Token auf diesem Geraet loeschen? Die Daten bleiben in App und Sheet.")) return;
+    var p = CB.profile(); p.sync.token = ""; CB.saveProfile(p);
+    saveSheetsConfigObj({});
+    renderSheetsStatus(); renderProfileUi();
+    showToast("Sheet-Verbindung getrennt");
+    return;
+  }
   var t = getStoredSheetsToken();
   if (t && gisReady()) { try { google.accounts.oauth2.revoke(t.access_token, function(){}); } catch(e) {} }
   store.remove(SHEETS_TOKEN_KEY);
@@ -2250,21 +2264,15 @@ function sheetsDisconnect() {
 
 // ---------- Sheets API ----------
 async function sheetsApi(token, method, path, body) {
-  var c = getSheetsConfig();
-  var url = "https://sheets.googleapis.com/v4/spreadsheets/" + c.sheetId + path;
-  var opts = { method: method, headers: { "Authorization": "Bearer " + token } };
-  if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-  var resp = await fetch(url, opts);
-  var data = null;
-  try { data = await resp.json(); } catch(e) {}
-  if (!resp.ok) {
-    var msg = (data && data.error && data.error.message) || ("HTTP " + resp.status);
-    if (resp.status === 401) { store.remove(SHEETS_TOKEN_KEY); msg = "Anmeldung abgelaufen - bitte erneut synchronisieren."; }
-    else if (resp.status === 403) { msg = "Kein Zugriff: " + msg + " (Sheets-API im Cloud-Projekt aktiviert? Sheet mit diesem Konto erstellt?)"; }
-    else if (resp.status === 404) { msg = "Sheet nicht gefunden - Sheet-ID pruefen."; }
+  try {
+    return await CB.sync.request(token, method, path, body);
+  } catch(e) {
+    var msg = e.message;
+    if (e.status === 401) { store.remove(SHEETS_TOKEN_KEY); msg = "Anmeldung abgelaufen - bitte erneut synchronisieren."; }
+    else if (e.status === 403) { msg = "Kein Zugriff: " + msg + " (Sheets-API im Cloud-Projekt aktiviert? Sheet mit diesem Konto erstellt?)"; }
+    else if (e.status === 404) { msg = "Sheet nicht gefunden - Sheet-ID pruefen."; }
     throw new Error(msg);
   }
-  return data || {};
 }
 
 function sheetRange(tab, a1) { return "'" + tab + "'!" + a1; }
@@ -2474,7 +2482,7 @@ function sheetsSyncTrainingAll() {
 }
 
 function sheetsFullSync() {
-  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst Client-ID und Sheet speichern.", "warn"); return; }
+  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst die Sheet-Verbindung im Profil einrichten.", "warn"); return; }
   sheetsRun("Vollstaendige Synchronisation", async function(token) {
     var total = await pullPlanAndCoach(token, false);
     var sections = Object.keys(SECTION_SYNC_MAP);
@@ -2666,10 +2674,10 @@ async function pullPlanAndCoach(token, onlyIfNew) {
 
 function sheetsLoadCoachData(silent) {
   if (!sheetsConfigured()) {
-    if (!silent) { setPlanLoadStatus("Erst Client-ID und Sheet eintragen und speichern.", "warn"); switchTab("export"); }
+    if (!silent) { setPlanLoadStatus("Erst die Sheet-Verbindung im Profil einrichten.", "warn"); switchTab("export"); }
     return;
   }
-  if (silent && !getStoredSheetsToken()) return; // ohne Nutzeraktion kein Anmelde-Popup
+  if (silent && CB.sync.usesOAuth() && !getStoredSheetsToken()) return; // ohne Nutzeraktion kein Anmelde-Popup
   sheetsRun("Sheet: Plan und Coach-Notizen laden", async function(token) {
     var n = await pullPlanAndCoach(token, silent);
     n += await CB.syncProfileSheet(sheetsApi, token); // holt auch den Status vom Coach (z. B. bestaetigt)
@@ -2873,7 +2881,7 @@ async function restoreFromSheet(token) {
 }
 
 function sheetsRestoreAll() {
-  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst Client-ID und Sheet speichern.", "warn"); return; }
+  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst die Sheet-Verbindung im Profil einrichten.", "warn"); return; }
   if (!confirm("Alle Daten aus dem Sheet in die App laden? Eintraege mit gleichem Datum werden ueberschrieben.")) return;
   sheetsRun("Wiederherstellung aus Sheet", async function(token) {
     var n = await restoreFromSheet(token);
@@ -3902,7 +3910,7 @@ document.addEventListener("DOMContentLoaded", function() {
   updateAthleteTab();
   updateHeaderStats();
 
-  document.getElementById("sheetsSaveBtn").addEventListener("click", saveSheetsSettings);
+  document.getElementById("sheetsSaveBtn").addEventListener("click", function() { CB.showProfile(); });
   document.getElementById("sheetsSyncBtn").addEventListener("click", sheetsFullSync);
   document.getElementById("sheetsDisconnectBtn").addEventListener("click", sheetsDisconnect);
   document.getElementById("sheetsLoadPlanBtn").addEventListener("click", function() { sheetsLoadCoachData(false); });

@@ -2660,8 +2660,9 @@ var TAB = "Naehrwerte";
 var HEAD = ["Datum", "kcal", "Protein g", "KH g", "Fett g", "Ballaststoffe g", "Zucker g", "Eintraege", "kcal Fruehstueck", "kcal Mittag", "kcal Abend", "kcal Snacks",
             "Gesaettigte Fette g", "Ungesaettigte Fette g", "Tagestyp", "Training kcal", "KH-Ziel g", "Zusaetze", "Trinkmenge ml", "Trinkziel ml", "davon Wasser ml", "davon Kaffee ml", "davon Getraenke Tagebuch ml"];
 var gisClient = null, pendingCbs = [], tabReady = false, chain = Promise.resolve();
-function sheetsCfg() { return load(K.sheets, {}); }
-function sheetsOn() { var c = sheetsCfg(); return !!(c.clientId && c.sheetId); }
+// Sheet-Verbindung kommt aus dem Profil (cb-core.js): Apps Script oder OAuth
+function sheetsCfg() { return CB.sync.cfg(); }
+function sheetsOn() { return CB.sync.configured(); }
 function validToken() { var t = load(K.token, null); return t && t.expires > Date.now() + 60000 ? t.access_token : null; }
 function pendingDates() { return load(K.pending, []); }
 function markPending(date) { var p = pendingDates(); if (p.indexOf(date) === -1) { p.push(date); save(K.pending, p); } }
@@ -2673,6 +2674,7 @@ function renderSyncStatus(msg, cls) {
   setStatus("syncStatus", p ? p + " Tag(e) noch nicht im Sheet" : "Sheet aktuell", p ? "warn" : "ok");
 }
 function preloadGis() {
+  if (!CB.sync.usesOAuth()) return;
   if (!sheetsOn() || document.getElementById("gisScript")) return;
   var s = document.createElement("script");
   s.id = "gisScript"; s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = initGis;
@@ -2692,6 +2694,7 @@ function initGis() {
   });
 }
 function withToken(cb, interactive) {
+  if (!CB.sync.usesOAuth()) { if (sheetsOn()) { cb("script"); return true; } return false; }
   var t = validToken();
   if (t) { cb(t); return true; }
   if (!interactive) return false;
@@ -2703,12 +2706,8 @@ function withToken(cb, interactive) {
   return true;
 }
 async function api(token, method, path, body) {
-  var opts = { method: method, headers: { Authorization: "Bearer " + token } };
-  if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-  var r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + sheetsCfg().sheetId + path, opts);
-  var data = null; try { data = await r.json(); } catch(e) {}
-  if (!r.ok) { if (r.status === 401) store.remove(K.token); throw new Error((data && data.error && data.error.message) || ("HTTP " + r.status)); }
-  return data || {};
+  try { return await CB.sync.request(token, method, path, body); }
+  catch(e) { if (e.status === 401) store.remove(K.token); throw e; }
 }
 async function ensureTab(token) {
   if (tabReady) return;

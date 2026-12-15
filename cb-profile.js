@@ -348,6 +348,8 @@
   };
 
   function applySetupPayload(p, o) {
+    // Gleiche Person auf neuem Geraet: Profil-ID uebernehmen, solange hier noch nichts eingerichtet ist
+    if (o.profileId && !p.setupDone) p.profileId = o.profileId;
     ["name", "theme", "disciplines", "hasGarmin", "nutritionMode", "goals", "weatherLocation"].forEach(function (k) { if (o[k] != null) p[k] = o[k]; });
     if (o.sync) p.sync = Object.assign({}, p.sync, o.sync);
   }
