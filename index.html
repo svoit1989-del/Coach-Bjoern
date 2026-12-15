@@ -298,6 +298,7 @@
 
 <!-- START -->
 <section id="start" class="tab-page active">
+  <div class="card" id="profileStatusCard" style="display:none;border:1px solid var(--accent);"></div>
   <div class="hero-card">
     <div class="hero-greeting">Guten Morgen</div>
     <div class="hero-date" id="heroDate"></div>
@@ -656,15 +657,15 @@
   <div class="card">
     <h2>&#127939; Disziplinen</h2>
     <div class="discipline-grid">
-      <div class="discipline-card">
+      <div class="discipline-card" data-disc="run">
         <span class="discipline-icon">&#127939;</span>
         <div class="discipline-info">
           <div class="discipline-title">Laufen</div>
-          <div class="discipline-status">3 Einheiten / Woche &middot; Hauptfokus</div>
+          <div class="discipline-status" id="runDisciplineStatus">Aktiv</div>
         </div>
         <span class="discipline-badge active">Aktiv</span>
       </div>
-      <div class="discipline-card">
+      <div class="discipline-card" data-disc="bike">
         <span class="discipline-icon">&#128692;</span>
         <div class="discipline-info">
           <div class="discipline-title">Radfahren</div>
@@ -672,11 +673,11 @@
         </div>
         <span class="discipline-badge active">Aktiv</span>
       </div>
-      <div class="discipline-card placeholder">
+      <div class="discipline-card placeholder" data-disc="swim">
         <span class="discipline-icon">&#127946;</span>
         <div class="discipline-info">
           <div class="discipline-title">Schwimmen</div>
-          <div class="discipline-status">Triathlon-Vorbereitung &middot; noch nicht gestartet</div>
+          <div class="discipline-status">noch nicht gestartet</div>
         </div>
         <span class="discipline-badge soon">Demnaechst</span>
       </div>
@@ -854,6 +855,9 @@ const trainingPlan = [
   { week:11, focus:"10km Spezifisch", days:[] },
   { week:12, focus:"Testwoche",       days:[] }
 ];
+// Der eingebaute Beispielplan gilt nur fuer das migrierte Altprofil. Neue Profile
+// bekommen ihren ersten Plan vom Coach (nach dem Erstgespraech, Tab Plaene).
+if (!CB.profile().migratedAt) trainingPlan.length = 0;
 
 // Platzhalter-Wochen nach dem 12-Wochen-Plan: warten auf naechsten Import.
 // Werden automatisch ergaenzt, damit der Plan nie "leer" endet.
@@ -3732,7 +3736,7 @@ function renderReadiness() {
   var box = document.getElementById("startReadiness"); if (!box) return;
   var m; try { m = readinessMarkers(); } catch(e) { box.innerHTML = ""; return; }
   var red = m.filter(function(x) { return x.lvl === 2; }).length, yel = m.filter(function(x) { return x.lvl === 1; }).length, known = m.filter(function(x) { return x.lvl >= 0; }).length;
-  var o = known < 2 ? { col: "#9a9fa6", t: "Zu wenig Daten", tip: "Garmin-Werte von heute im Heute-Tab eintragen." }
+  var o = known < 2 ? { col: "#9a9fa6", t: "Zu wenig Daten", tip: CB.profile().hasGarmin ? "Garmin-Werte von heute im Heute-Tab eintragen." : "Mit Training und Tagescheck waechst die Datenbasis." }
         : red >= 1 || yel >= 3 ? { col: "#e53935", t: "Erholung vor Belastung", tip: "Heute locker oder frei - keine Intensität." }
         : yel >= 1 ? { col: "#ffb300", t: "Mit Vorsicht", tip: "Plan möglich, Qualität nach Gefühl und eher am unteren Ende." }
         : { col: "#4caf50", t: "Bereit", tip: "Alle Werte im grünen Bereich - Plan wie vorgesehen." };
@@ -3935,8 +3939,40 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 
 // ---------- Profil in der Oberflaeche (Name, Farbe, Status) ----------
+// Bereiche je nach Profil ein-/ausblenden (Sportarten, Garmin, Ernaehrung)
+var CB_FEIL_ONLY = ["arginine", "turmeric", "ginger", "kreatin", "magnesium", "chili", "cinnamon"];
+function applyProfileVisibility() {
+  var p = CB.profile();
+  function show(el, on) { if (el) el.style.display = on ? "" : "none"; }
+  function tab(id, on) {
+    show(document.querySelector('.tab-btn[data-tab="' + id + '"]'), on);
+    if (!on && document.getElementById(id) && document.getElementById(id).classList.contains("active")) switchTab("start");
+  }
+  tab("strength", CB.hasDiscipline("strength"));
+  tab("nutrition", p.nutritionMode !== "off");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-disc]"), function(el) { show(el, CB.hasDiscipline(el.getAttribute("data-disc"))); });
+  Array.prototype.forEach.call(document.querySelectorAll(".discipline-btn[data-discipline]"), function(el) {
+    var d = el.getAttribute("data-discipline");
+    show(el, CB.hasDiscipline(d) || (d === "run" && !CB.hasDiscipline("bike")));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".garmin-card"), function(el) { show(el, !!p.hasGarmin); });
+  var bat = document.getElementById("tileBattery"); show(bat && bat.closest(".dash-tile"), !!p.hasGarmin);
+  CB_FEIL_ONLY.forEach(function(id) { var el = document.getElementById(id); show(el && el.closest(".check-item"), p.nutritionMode === "drfeil"); });
+  // Hinweis zum Sportprofil (Konzept 7.3: kein Plan ohne bestaetigtes Profil)
+  var card = document.getElementById("profileStatusCard");
+  if (card) {
+    var msg = "";
+    if (!p.status) msg = "Dein Sportprofil fehlt noch. Ohne Profil erstellt Coach Bjoern keinen Plan.<br><button class=\"btn\" style=\"margin-top:8px;\" onclick=\"CB.editQuestionnaire(false)\">Fragebogen ausfuellen</button>";
+    else if (p.status === "neu") msg = "Dein Sportprofil ist eingetragen. Naechster Schritt: <b>Erstgespraech mit Coach Bjoern</b>. Danach kommt deine Kennenlernwoche.";
+    else if (p.status === "review") msg = "Deine Ziele wurden aktualisiert &ndash; Coach Bjoern fragt beim naechsten Mal kurz nach.";
+    card.innerHTML = msg ? "<h2>&#128100; Sportprofil</h2><div style=\"font-size:0.85rem;\">" + msg + "</div>" : "";
+    show(card, !!msg);
+  }
+}
+
 function renderProfileUi() {
   var p = CB.profile();
+  applyProfileVisibility();
   CB.applyTheme(true);
   var b = document.getElementById("cbProfileBadge");
   if (b) b.textContent = p.name || "Profil";

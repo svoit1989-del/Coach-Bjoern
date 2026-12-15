@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#ef7b1a">
 <script src="cb-core.js"></script>
+<script>
+  // Frisches Geraet: erst in der App einrichten (Assistent)
+  if (CB.needsSetup) location.replace("./index.html" + location.hash);
+</script>
 <title>Ernährung – Coach Björn</title>
 <style>
   /* Helles Design mit Orange-Akzent – bewusst anders als die dunkle Coach-App */
@@ -181,7 +185,7 @@
 </head>
 <body>
 <header>
-  <div class="hbar"><h1>&#129367; Ernährung</h1><a href="./">&larr; Zur App</a></div>
+  <div class="hbar"><h1>&#129367; Ernährung <span id="cbNameBadge" style="display:inline-block;vertical-align:middle;background:var(--profile-accent,#4caf50);color:#fff;border-radius:999px;padding:1px 9px;font-size:.7rem;font-weight:800;"></span></h1><a href="./">&larr; Zur App</a></div>
   <nav class="maintabs">
     <button data-act="tab" data-tab="input" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>Eingabe</button>
     <button data-act="tab" data-tab="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Auswertung</button>
@@ -2965,6 +2969,8 @@ document.addEventListener("DOMContentLoaded", function() {
   document.getElementById("bPortions").addEventListener("input", function() { builder.portions = num(this.value) || ""; renderBuilderInfo(); });
   document.getElementById("aGrams").addEventListener("input", updateAmountPreview);
   document.getElementById("bName").addEventListener("input", function() { builder.name = this.value; });
+  CB.applyTheme(false);
+  document.getElementById("cbNameBadge").textContent = CB.profile().name || "";
   renderAll();
   preloadGis();
 });
