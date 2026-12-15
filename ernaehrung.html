@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#ef7b1a">
+<script src="cb-core.js"></script>
+<script>
+  // Frisches Geraet: erst in der App einrichten (Assistent)
+  if (CB.needsSetup) location.replace("./index.html" + location.hash);
+</script>
 <title>Ernährung – Coach Björn</title>
 <style>
   /* Helles Design mit Orange-Akzent – bewusst anders als die dunkle Coach-App */
@@ -180,7 +185,7 @@
 </head>
 <body>
 <header>
-  <div class="hbar"><h1>&#129367; Ernährung</h1><a href="./">&larr; Zur App</a></div>
+  <div class="hbar"><h1>&#129367; Ernährung <span id="cbNameBadge" style="display:inline-block;vertical-align:middle;background:var(--profile-accent,#4caf50);color:#fff;border-radius:999px;padding:1px 9px;font-size:.7rem;font-weight:800;"></span></h1><a href="./">&larr; Zur App</a></div>
   <nav class="maintabs">
     <button data-act="tab" data-tab="input" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>Eingabe</button>
     <button data-act="tab" data-tab="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Auswertung</button>
@@ -526,8 +531,8 @@ function sumExt(entries) {
   return res;
 }
 
-function load(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch(e) { return def; } }
-function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+function load(k, def) { try { var v = JSON.parse(store.getRaw(k)); return v == null ? def : v; } catch(e) { return def; } }
+function save(k, v) { store.setRaw(k, JSON.stringify(v)); }
 function pad(n) { return n < 10 ? "0" + n : "" + n; }
 function isoLocal(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 function parseIso(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -1984,10 +1989,10 @@ function dayStats(dates) {
 function okRows(rows) { return rows.filter(function(r) { return r.status === "ok"; }); }
 function weightMap() {
   var m = {};
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
     if (!k || k.indexOf("date_entry_todayDate_") !== 0) continue;
-    try { var w = num(JSON.parse(localStorage.getItem(k)).currentWeight); if (w > 30 && w < 250) m[k.replace("date_entry_todayDate_", "")] = w; } catch(e) {}
+    try { var w = num(JSON.parse(store.getRaw(k)).currentWeight); if (w > 30 && w < 250) m[k.replace("date_entry_todayDate_", "")] = w; } catch(e) {}
   }
   return m;
 }
@@ -2041,11 +2046,11 @@ function parseDur(s) {
 }
 function sessionsOf(date) {
   var s = [];
-  try { var o = JSON.parse(localStorage.getItem("date_entry_runDate_" + date)); if (o) s = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
+  try { var o = JSON.parse(store.getRaw("date_entry_runDate_" + date)); if (o) s = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
   return s.filter(function(x) { return num(x.runKm) > 0 || x.runTime || num(x.runKcal) > 0; });
 }
 function strengthOn(date) {
-  try { var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {}; return Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) { return false; }
+  try { var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {}; return Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) { return false; }
 }
 function sessionFocus(s, plan) {
   if (s.runFocus) return s.runFocus;                       // in der App gewaehlt
@@ -2437,7 +2442,7 @@ function buildRecommendations(rows, pk, ts, wt, g) {
   var ext = sumExt(all), fatKnown = all.filter(function(e) { return e.ext && e.ext.satfat != null; }).reduce(function(s, e) { return s + e.fat; }, 0);
   if (ext.satfat.cover >= 0.5 && fatKnown > 0) {
     var satShare = ext.satfat.val / fatKnown;
-    if (satShare > 1 / 3) add(3, "", "Fettqualität verbessern", Math.round(satShare * 100) + " % deines Fetts sind gesättigt. Mehr Olivenöl, Nüsse, Avocado und fetten Fisch – das passt auch zur Dr.-Feil-Strategie (Omega-3 hoch).");
+    if (satShare > 1 / 3) add(3, "", "Fettqualität verbessern", Math.round(satShare * 100) + " % deines Fetts sind gesättigt. Mehr Olivenöl, Nüsse, Avocado und fetten Fisch" + (CB.profile().nutritionMode === "drfeil" ? " – das passt auch zur Dr.-Feil-Strategie (Omega-3 hoch)." : "."));
     else add(6, "good", "Gute Fettqualität", "Nur " + Math.round(satShare * 100) + " % deines Fetts sind gesättigt.");
   }
   // Wasser (nur Tage mit Eintrag, mind. 4)
@@ -2450,7 +2455,7 @@ function buildRecommendations(rows, pk, ts, wt, g) {
   }
   if (ext.salt.cover >= 0.5 && ext.salt.val / n > 6) add(4, "", "Salz im Blick", "Ø " + fmt(ext.salt.val / n) + " g Salz pro Tag aus verpackten Produkten – Orientierung höchstens 6 g.");
   // Gewicht
-  var goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight), curW = wt.pts.length ? wt.pts[wt.pts.length - 1].w : null;
+  var goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight) || num(CB.profile().goalWeight), curW = wt.pts.length ? wt.pts[wt.pts.length - 1].w : null;
   if (wt.pts.length >= 8 && curW) {
     if (wt.perWeek < -0.75) add(1, "", "Abnahme zu schnell", "Trend " + fmt(wt.perWeek) + " kg pro Woche – das kostet Regeneration. Etwa " + Math.round((-wt.perWeek - 0.5) * KCAL_PER_KG / 7 / 50) * 50 + " kcal mehr pro Tag, bevorzugt an harten Tagen.");
     else if (goalW && curW > goalW + 0.3 && wt.perWeek > 0.1) add(2, "", "Gewicht steigt", "Trend +" + fmt(wt.perWeek) + " kg pro Woche, Ziel " + fmt(goalW) + " kg. An Ruhe- und lockeren Tagen etwa 250 kcal weniger reichen für einen moderaten Rückgang.");
@@ -2598,7 +2603,7 @@ function renderWhatIf(reset) {
 
   var mid = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, wi.weeks, 0);
   var low = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, wi.weeks, 150), high = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, wi.weeks, -150);
-  var goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight) || 69, endW = mid[mid.length - 1], rate = mid[1] - mid[0];
+  var endW = mid[mid.length - 1], goalW = num((load("coach_bjoern_v21", {}) || {}).goalWeight) || num(CB.profile().goalWeight) || endW, rate = mid[1] - mid[0];
   // Wann wird das Zielgewicht erreicht? (bis zu einem Jahr vorausrechnen)
   var longRun = simulateWeight(wi.w0, wi.base, wi.kcal, wi.train, 52, 0), hitWeek = -1;
   if (wi.w0 > goalW) { for (var i = 1; i < longRun.length; i++) if (longRun[i] <= goalW) { hitWeek = i; break; } }
@@ -2659,8 +2664,9 @@ var TAB = "Naehrwerte";
 var HEAD = ["Datum", "kcal", "Protein g", "KH g", "Fett g", "Ballaststoffe g", "Zucker g", "Eintraege", "kcal Fruehstueck", "kcal Mittag", "kcal Abend", "kcal Snacks",
             "Gesaettigte Fette g", "Ungesaettigte Fette g", "Tagestyp", "Training kcal", "KH-Ziel g", "Zusaetze", "Trinkmenge ml", "Trinkziel ml", "davon Wasser ml", "davon Kaffee ml", "davon Getraenke Tagebuch ml"];
 var gisClient = null, pendingCbs = [], tabReady = false, chain = Promise.resolve();
-function sheetsCfg() { return load(K.sheets, {}); }
-function sheetsOn() { var c = sheetsCfg(); return !!(c.clientId && c.sheetId); }
+// Sheet-Verbindung kommt aus dem Profil (cb-core.js): Apps Script oder OAuth
+function sheetsCfg() { return CB.sync.cfg(); }
+function sheetsOn() { return CB.sync.configured(); }
 function validToken() { var t = load(K.token, null); return t && t.expires > Date.now() + 60000 ? t.access_token : null; }
 function pendingDates() { return load(K.pending, []); }
 function markPending(date) { var p = pendingDates(); if (p.indexOf(date) === -1) { p.push(date); save(K.pending, p); } }
@@ -2672,6 +2678,7 @@ function renderSyncStatus(msg, cls) {
   setStatus("syncStatus", p ? p + " Tag(e) noch nicht im Sheet" : "Sheet aktuell", p ? "warn" : "ok");
 }
 function preloadGis() {
+  if (!CB.sync.usesOAuth()) return;
   if (!sheetsOn() || document.getElementById("gisScript")) return;
   var s = document.createElement("script");
   s.id = "gisScript"; s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = initGis;
@@ -2691,6 +2698,7 @@ function initGis() {
   });
 }
 function withToken(cb, interactive) {
+  if (!CB.sync.usesOAuth()) { if (sheetsOn()) { cb("script"); return true; } return false; }
   var t = validToken();
   if (t) { cb(t); return true; }
   if (!interactive) return false;
@@ -2702,12 +2710,8 @@ function withToken(cb, interactive) {
   return true;
 }
 async function api(token, method, path, body) {
-  var opts = { method: method, headers: { Authorization: "Bearer " + token } };
-  if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-  var r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + sheetsCfg().sheetId + path, opts);
-  var data = null; try { data = await r.json(); } catch(e) {}
-  if (!r.ok) { if (r.status === 401) localStorage.removeItem(K.token); throw new Error((data && data.error && data.error.message) || ("HTTP " + r.status)); }
-  return data || {};
+  try { return await CB.sync.request(token, method, path, body); }
+  catch(e) { if (e.status === 401) store.remove(K.token); throw e; }
 }
 async function ensureTab(token) {
   if (tabReady) return;
@@ -2811,7 +2815,7 @@ function syncLibrary(interactive) {
   var started = withToken(function(token) {
     renderLibStatus("busy");
     chain = chain.then(function() { return writeLibrary(token); })
-      .then(function() { save(K.libSync, Date.now()); localStorage.removeItem(K.libPending); renderLibStatus(); if (interactive) toast("Mahlzeiten & Favoriten gesichert"); })
+      .then(function() { save(K.libSync, Date.now()); store.remove(K.libPending); renderLibStatus(); if (interactive) toast("Mahlzeiten & Favoriten gesichert"); })
       .catch(function(e) { renderLibStatus("err", e.message); });
   }, interactive);
   if (!started) renderLibStatus();
@@ -2965,6 +2969,8 @@ document.addEventListener("DOMContentLoaded", function() {
   document.getElementById("bPortions").addEventListener("input", function() { builder.portions = num(this.value) || ""; renderBuilderInfo(); });
   document.getElementById("aGrams").addEventListener("input", updateAmountPreview);
   document.getElementById("bName").addEventListener("input", function() { builder.name = this.value; });
+  CB.applyTheme(false);
+  document.getElementById("cbNameBadge").textContent = CB.profile().name || "";
   renderAll();
   preloadGis();
 });

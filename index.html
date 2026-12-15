@@ -9,6 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Coach Bjoern">
   <link id="pwa-manifest" rel="manifest">
+  <script src="cb-core.js"></script>
+  <script src="cb-ui.js" defer></script>
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="cb-profile.js" defer></script>
   <script>
     function _buildIcon() {
       const cv = document.createElement("canvas");
@@ -36,7 +40,7 @@
       document.getElementById("pwa-manifest").href = URL.createObjectURL(blob);
     });
   </script>
-  <title>Coach Bjoern Dashboard V7.1</title>
+  <title>Coach Bjoern Dashboard V8</title>
   <style>
     :root {
       --bg:#101114; --surface:#1c1e22; --surface-2:#24272c; --surface-3:#2d3036;
@@ -271,10 +275,10 @@
 <div class="toast" id="toast">Gespeichert</div>
 
 <header class="app-header">
-  <h1>&#127939; Coach Bjoern</h1>
+  <h1>&#127939; Coach Bjoern <button type="button" id="cbProfileBadge" class="cb-badge" onclick="CB.showProfile()" style="border:0;cursor:pointer;vertical-align:middle;margin-left:6px;" title="Profil"></button></h1>
   <div class="header-stats">
     <span id="currentWeekDisp">KW 26</span>
-    <span id="weightStatus">74 kg &#8594; 69 kg</span>
+    <span id="weightStatus">-</span>
   </div>
 </header>
 
@@ -294,8 +298,9 @@
 
 <!-- START -->
 <section id="start" class="tab-page active">
+  <div class="card" id="profileStatusCard" style="display:none;border:1px solid var(--accent);"></div>
   <div class="hero-card">
-    <div class="hero-greeting">Guten Morgen, Stefan</div>
+    <div class="hero-greeting">Guten Morgen</div>
     <div class="hero-date" id="heroDate"></div>
     <div class="hero-status-row">
       <div class="hero-status-dot" id="heroStatusDot" style="background:#4caf50;"></div>
@@ -550,7 +555,7 @@
   </div>
   <div class="card">
     <h2>Eingenommen</h2>
-    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:8px;">Dr.-Feil-Protokoll</p>
+    <p id="nutritionModeLabel" style="font-size:0.82rem;color:var(--muted);margin-bottom:8px;">Dr.-Feil-Protokoll</p>
     <label>Datum</label><input id="nutritionDate" type="date">
 
     <div style="margin-top:14px;">
@@ -579,13 +584,13 @@
 <section id="athlete" class="tab-page">
 
   <div class="athlete-hero">
-    <div class="athlete-avatar">S</div>
-    <div class="athlete-name">Stefan</div>
-    <div class="athlete-tagline">Triathlon-Aufbau &middot; Fokus: 10km-Pace &amp; Gewicht</div>
+    <div class="athlete-avatar" id="athAvatar">?</div>
+    <div class="athlete-name" id="athName"></div>
+    <div class="athlete-tagline" id="athTagline"></div>
   </div>
 
   <div class="card">
-    <h2>&#127937; Weg nach Oberhof</h2>
+    <h2 id="athRoadTitle">&#127937; Weg zum Ziel</h2>
     <div id="athRoad"></div>
   </div>
 
@@ -652,15 +657,15 @@
   <div class="card">
     <h2>&#127939; Disziplinen</h2>
     <div class="discipline-grid">
-      <div class="discipline-card">
+      <div class="discipline-card" data-disc="run">
         <span class="discipline-icon">&#127939;</span>
         <div class="discipline-info">
           <div class="discipline-title">Laufen</div>
-          <div class="discipline-status">3 Einheiten / Woche &middot; Hauptfokus</div>
+          <div class="discipline-status" id="runDisciplineStatus">Aktiv</div>
         </div>
         <span class="discipline-badge active">Aktiv</span>
       </div>
-      <div class="discipline-card">
+      <div class="discipline-card" data-disc="bike">
         <span class="discipline-icon">&#128692;</span>
         <div class="discipline-info">
           <div class="discipline-title">Radfahren</div>
@@ -668,11 +673,11 @@
         </div>
         <span class="discipline-badge active">Aktiv</span>
       </div>
-      <div class="discipline-card placeholder">
+      <div class="discipline-card placeholder" data-disc="swim">
         <span class="discipline-icon">&#127946;</span>
         <div class="discipline-info">
           <div class="discipline-title">Schwimmen</div>
-          <div class="discipline-status">Triathlon-Vorbereitung &middot; noch nicht gestartet</div>
+          <div class="discipline-status">noch nicht gestartet</div>
         </div>
         <span class="discipline-badge soon">Demnaechst</span>
       </div>
@@ -715,7 +720,7 @@
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#9878; Gewicht</td>
           <td style="padding:10px 6px;text-align:center;"><span id="currentWeightDisplay" style="font-weight:700;">-</span><div style="font-size:0.65rem;color:#3a6a8a;">im Heute-Tab</div></td>
-          <td style="padding:10px 6px;text-align:center;"><input id="goalWeight" type="number" step="0.1" value="69" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;" inputmode="decimal"></td>
+          <td style="padding:10px 6px;text-align:center;"><input id="goalWeight" type="number" step="0.1" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;" inputmode="decimal"></td>
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#10084;&#65039; HFmax</td>
@@ -723,8 +728,8 @@
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#128205; 10km Pace</td>
-          <td style="padding:10px 6px;text-align:center;"><input id="current10kPace" value="4:55" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
-          <td style="padding:10px 6px;text-align:center;"><input id="goal10kPace" value="4:35" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
+          <td style="padding:10px 6px;text-align:center;"><input id="current10kPace" placeholder="5:30" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
+          <td style="padding:10px 6px;text-align:center;"><input id="goal10kPace" placeholder="5:00" inputmode="numeric" style="width:80px;text-align:center;padding:6px;font-size:0.95rem;"></td>
         </tr>
         <tr style="border-bottom:1px solid #2a2a2a;">
           <td style="padding:10px 6px;color:var(--muted);">&#10067; Differenz</td>
@@ -744,16 +749,22 @@
 <!-- IMPORT / EXPORT -->
 <section id="export" class="tab-page">
 
+  <!-- PROFIL (V8 Multiuser) -->
+  <div class="card" style="border:1px solid var(--accent);">
+    <h2>&#128100; Profil</h2>
+    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:6px;">Name, Sportarten, Ziele, Google Sheet, Sportprofil, Backup und Profil-QR.</p>
+    <div id="profileSummary" style="font-size:0.85rem;margin:8px 0;"></div>
+    <button class="btn" onclick="CB.showProfile()">Profil oeffnen</button>
+    <button class="btn secondary" style="margin-top:8px;" onclick="CB.editQuestionnaire(true)">Ziele aktualisieren</button>
+  </div>
+
   <!-- GOOGLE SHEET (V7) -->
   <div class="card" style="border:1px solid #1e6b3a;">
     <h2 style="color:#34a853;">&#128202; Google Sheet</h2>
     <p style="font-size:0.82rem;color:var(--muted);margin-bottom:6px;">Jede gespeicherte Eingabe landet automatisch im Sheet. Coach Bjoern liest dort mit und schreibt Plan und Coach-Notizen zurueck.</p>
     <div id="sheetsStatus" style="font-size:0.8rem;margin:8px 0;"></div>
-    <label>OAuth Client-ID</label>
-    <input id="sheetsClientId" placeholder="....apps.googleusercontent.com">
-    <label>Sheet-ID oder Sheet-URL</label>
-    <input id="sheetsSheetId" placeholder="https://docs.google.com/spreadsheets/d/...">
-    <button class="btn secondary" id="sheetsSaveBtn">Einstellungen speichern</button>
+    <div id="sheetsConnInfo" style="font-size:0.8rem;color:var(--muted);margin-bottom:8px;"></div>
+    <button class="btn secondary" id="sheetsSaveBtn">Verbindung einrichten (Profil)</button>
     <button class="btn" id="sheetsSyncBtn" style="background:linear-gradient(180deg,#4fc26b 0%,#34a853 55%,#2a8a44 100%);">Verbinden &amp; synchronisieren</button>
     <button class="btn secondary" id="sheetsDisconnectBtn" style="margin-top:8px;">Verbindung trennen</button>
   </div>
@@ -791,7 +802,7 @@
 // Wird beim Import automatisch auf die echte Kalenderwoche der ersten importierten
 // Woche gesetzt, damit KW-Anzeige und .ics-Export nie von der Realitaet abweichen.
 function getStoredPlanStart() {
-  var raw = localStorage.getItem("coach_bjoern_plan_start");
+  var raw = store.getRaw("coach_bjoern_plan_start");
   if (raw) {
     try { return JSON.parse(raw); } catch(e) {}
   }
@@ -801,7 +812,7 @@ function getStoredPlanStart() {
 }
 
 function setPlanStart(kw, year) {
-  localStorage.setItem("coach_bjoern_plan_start", JSON.stringify({ kw: kw, year: year }));
+  store.setRaw("coach_bjoern_plan_start", JSON.stringify({ kw: kw, year: year }));
   PLAN_START_KW = kw;
   PLAN_START_YEAR = year;
 }
@@ -844,6 +855,9 @@ const trainingPlan = [
   { week:11, focus:"10km Spezifisch", days:[] },
   { week:12, focus:"Testwoche",       days:[] }
 ];
+// Der eingebaute Beispielplan gilt nur fuer das migrierte Altprofil. Neue Profile
+// bekommen ihren ersten Plan vom Coach (nach dem Erstgespraech, Tab Plaene).
+if (!CB.profile().migratedAt) trainingPlan.length = 0;
 
 // Platzhalter-Wochen nach dem 12-Wochen-Plan: warten auf naechsten Import.
 // Werden automatisch ergaenzt, damit der Plan nie "leer" endet.
@@ -1019,7 +1033,7 @@ function exportWeekICS(planWeek) {
   var lines = [];
   lines.push("BEGIN:VCALENDAR");
   lines.push("VERSION:2.0");
-  lines.push("PRODID:-//Coach Bjoern//Stefan//DE");
+  lines.push("PRODID:-//Coach Bjoern//" + (CB.profile().name || "Profil").replace(/[^A-Za-z0-9]/g, "") + "//DE");
   lines.push("CALSCALE:GREGORIAN");
   lines.push("METHOD:PUBLISH");
   lines.push("X-WR-CALNAME:Coach Bjoern KW" + kw);
@@ -1075,7 +1089,7 @@ function exportWeekICS(planWeek) {
     var descStr = descParts.join("\n");
 
     // Unique UID: timestamp + week + day index
-    var uid = "coachbjoern-" + now.getTime() + "-w" + planWeek + "-d" + j + "@stefan";
+    var uid = "coachbjoern-" + now.getTime() + "-w" + planWeek + "-d" + j + "@" + CB.profile().profileId;
 
     lines.push("BEGIN:VEVENT");
     lines.push("UID:" + uid);
@@ -1360,7 +1374,7 @@ function getWeekStrengthSessions(dateStr) {
 }
 
 function getStrengthEntry(dateStr) {
-  try { return JSON.parse(localStorage.getItem("date_entry_strengthDate_" + dateStr)) || null; } catch(e) { return null; }
+  try { return JSON.parse(store.getRaw("date_entry_strengthDate_" + dateStr)) || null; } catch(e) { return null; }
 }
 
 function renderStrength() {
@@ -1456,7 +1470,7 @@ function saveStrengthEntry() {
   var entry = getStrengthEntry(dateEl.value) || {};
   entry.strengthSession = sel ? sel.title : "";
   entry.strengthMeta = sel ? sel.exercises.map(function(ex) { return { id: ex.id, name: ex.name, soll: ex.sets }; }) : [];
-  localStorage.setItem(key, JSON.stringify(entry));
+  store.setRaw(key, JSON.stringify(entry));
 }
 
 function strengthItemsFromEntry(d) {
@@ -1557,7 +1571,7 @@ var _sessionIdx = 0;
 
 function getTrainingSessions(date) {
   if (!date) return [];
-  var raw = localStorage.getItem("date_entry_runDate_" + date);
+  var raw = store.getRaw("date_entry_runDate_" + date);
   if (!raw) return [];
   try {
     var o = JSON.parse(raw);
@@ -1569,15 +1583,15 @@ function getTrainingSessions(date) {
 
 function setTrainingSessions(date, sessions) {
   var key = "date_entry_runDate_" + date;
-  if (!sessions.length) localStorage.removeItem(key);
-  else localStorage.setItem(key, JSON.stringify({ runDate: date, sessions: sessions }));
+  if (!sessions.length) store.remove(key);
+  else store.setRaw(key, JSON.stringify({ runDate: date, sessions: sessions }));
 }
 
 function collectTrainingSessions(range) {
   // Alle Einheiten (optional nur innerhalb von range {monday, sunday}), chronologisch
   var out = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var key = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var key = store.key(i);
     if (!key || key.indexOf("date_entry_runDate_") !== 0) continue;
     var date = key.replace("date_entry_runDate_", "");
     var dateObj = parseLocalDate(date);
@@ -1776,13 +1790,13 @@ function caNum(v) { var n = parseFloat(String(v == null ? "" : v).replace(",", "
 function caLatest(prefix, test) {
   // juengster Eintrag (bis heute) eines Bereichs, der test(entry) erfuellt
   var today = localISODate(), keys = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
     if (k && k.indexOf("date_entry_" + prefix + "_") === 0) { var d = k.slice(("date_entry_" + prefix + "_").length); if (d <= today) keys.push(d); }
   }
   keys.sort().reverse();
   for (var j = 0; j < keys.length; j++) {
-    try { var e = JSON.parse(localStorage.getItem("date_entry_" + prefix + "_" + keys[j])); if (e && (!test || test(e))) return { date: keys[j], data: e }; } catch(err) {}
+    try { var e = JSON.parse(store.getRaw("date_entry_" + prefix + "_" + keys[j])); if (e && (!test || test(e))) return { date: keys[j], data: e }; } catch(err) {}
   }
   return null;
 }
@@ -1809,7 +1823,7 @@ function runCoachAnalysis() {
   try {
     // Gewicht + Beschwerden: heutiges Formular, sonst letzter gespeicherter Tagescheck
     var weight = getCurrentWeight();
-    var goalW  = caNum(caFieldVal("goalWeight")) || 69;
+    var goalW  = caNum(caFieldVal("goalWeight")) || cbGoalW();
     var formD  = collectData();
     var complaint = getComplaintStatus(formD);
     if (!complaint.score) {
@@ -1893,11 +1907,11 @@ function collectData() {
   return d;
 }
 function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(collectData()));
+  store.setRaw(STORAGE_KEY, JSON.stringify(collectData()));
   updateHeaderStats();
 }
 function loadData() {
-  var raw = localStorage.getItem(STORAGE_KEY);
+  var raw = store.getRaw(STORAGE_KEY);
   if (!raw) return;
   var d = JSON.parse(raw);
   var keys = Object.keys(d);
@@ -1912,8 +1926,8 @@ function loadData() {
 }
 function updateHeaderStats() {
   var wi = getCurrentWeightInfo();
-  var gw = document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : "69";
-  document.getElementById("weightStatus").textContent = (wi ? fmtKg(wi.kg) : "-") + " kg \u2192 " + String(gw || "69").replace(".", ",") + " kg";
+  var gw = document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : "";
+  document.getElementById("weightStatus").textContent = (wi ? fmtKg(wi.kg) : "-") + " kg \u2192 " + (gw ? String(gw).replace(".", ",") + " kg" : "Ziel offen");
 }
 
 // ============================================================
@@ -2001,7 +2015,7 @@ function getWeekProgress(refDate) {
       P[t].done++; P[t].km += km;
     });
     try {
-      var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + iso)) || {};
+      var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + iso)) || {};
       if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) P.strength.done++;
     } catch(e) {}
   }
@@ -2044,7 +2058,7 @@ function getPlanWeekTargetKm() {
 function updateAnalysis() {
   var km     = getWeeklyKm();
   var weight = getCurrentWeight();
-  var goalW  = parseFloat(document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : 69) || 69;
+  var goalW  = parseFloat(document.getElementById("goalWeight") ? document.getElementById("goalWeight").value : 0) || cbGoalW();
   var pace   = document.getElementById("runPace") ? document.getElementById("runPace").value : "-";
   var energy = document.getElementById("energy") ? document.getElementById("energy").value : "-";
   var battery= document.getElementById("bodyBattery") ? document.getElementById("bodyBattery").value : "-";
@@ -2091,7 +2105,10 @@ var SHEET_TABS = {
   "Kraft":      { keyCols: 2, headers: ["Datum","Uebung","Soll","Ist"] },
   // Plaene und Coach schreibt Coach Bjoern (Claude) - die App liest sie nur.
   "Plaene":     { keyCols: 2, headers: ["KW","Jahr","Phase","Fokus","Ziel","Coach-Nachricht","Wetter","Hydration","Ernaehrung","Einheiten","Abgeschlossen","Plan-ID","JSON"] },
-  "Coach":      { keyCols: 2, headers: ["Bereich","Schluessel","Wert","Stand"] }
+  "Coach":      { keyCols: 2, headers: ["Bereich","Schluessel","Wert","Stand"] },
+  // Profil und Historie schreibt die App (Fragebogen "Dein Sportprofil"), siehe cb-profile.js
+  "Profil":     { keyCols: 2, headers: ["Bereich","Schluessel","Wert","Stand"] },
+  "Historie":   { keyCols: 3, headers: ["Datum","Disziplin","Distanz","Zeit","Notiz"] }
 };
 
 var SECTION_SYNC_MAP = {
@@ -2103,11 +2120,15 @@ var SECTION_SYNC_MAP = {
 };
 
 // ---------- Konfiguration & Status ----------
+// Verbindung (Apps Script oder OAuth) steht im Profil; hier liegt nur noch lastSync.
 function getSheetsConfig() {
-  try { return JSON.parse(localStorage.getItem(SHEETS_CONFIG_KEY)) || {}; } catch(e) { return {}; }
+  var c = {};
+  try { c = JSON.parse(store.getRaw(SHEETS_CONFIG_KEY)) || {}; } catch(e) {}
+  var s = CB.sync.cfg();
+  return { mode: CB.sync.mode(), clientId: s.clientId || "", sheetId: s.sheetId || "", lastSync: c.lastSync };
 }
-function saveSheetsConfigObj(cfg) { localStorage.setItem(SHEETS_CONFIG_KEY, JSON.stringify(cfg)); }
-function sheetsConfigured() { var c = getSheetsConfig(); return !!(c.clientId && c.sheetId); }
+function saveSheetsConfigObj(cfg) { store.setRaw(SHEETS_CONFIG_KEY, JSON.stringify({ lastSync: cfg.lastSync })); }
+function sheetsConfigured() { return CB.sync.configured(); }
 
 function setSheetsStatus(msg, kind) {
   var el = document.getElementById("sheetsStatus");
@@ -2119,13 +2140,16 @@ function setSheetsStatus(msg, kind) {
 
 function renderSheetsStatus() {
   var c = getSheetsConfig();
-  if (!c.clientId || !c.sheetId) { setSheetsStatus("Nicht eingerichtet - Client-ID und Sheet eintragen.", "info"); return; }
+  var sum = document.getElementById("sheetsConnInfo");
+  if (sum) sum.textContent = "Verbindung: " + CB.sync.describe();
+  if (!sheetsConfigured()) { setSheetsStatus("Nicht eingerichtet - Script-URL und Token im Profil eintragen.", "info"); return; }
   if (c.lastSync) setSheetsStatus("Zuletzt synchronisiert: " + new Date(c.lastSync).toLocaleString("de-DE"), "ok");
   else setSheetsStatus("Eingerichtet, noch nicht synchronisiert.", "warn");
 }
 
 function restoreSheetsSettings() {
   var c = getSheetsConfig();
+  if (!document.getElementById("sheetsClientId")) return;
   var cidEl = document.getElementById("sheetsClientId");
   var sidEl = document.getElementById("sheetsSheetId");
   if (cidEl && c.clientId) cidEl.value = c.clientId;
@@ -2141,7 +2165,7 @@ function saveSheetsSettings() {
   if (cfg.sheetId !== sid || cfg.clientId !== cid) {
     _sheetsStructureOk = false;
     _gisTokenClient = null;
-    localStorage.removeItem(SHEETS_TOKEN_KEY);
+    store.remove(SHEETS_TOKEN_KEY);
   }
   cfg.clientId = cid;
   cfg.sheetId = sid;
@@ -2158,7 +2182,7 @@ var _pendingTokenCbs = [];
 
 function getStoredSheetsToken() {
   try {
-    var t = JSON.parse(localStorage.getItem(SHEETS_TOKEN_KEY));
+    var t = JSON.parse(store.getRaw(SHEETS_TOKEN_KEY));
     return (t && t.expires > Date.now() + 60000) ? t : null;
   } catch(e) { return null; }
 }
@@ -2166,6 +2190,7 @@ function getStoredSheetsToken() {
 function gisReady() { return !!(window.google && google.accounts && google.accounts.oauth2); }
 
 function preloadGis() {
+  if (!CB.sync.usesOAuth()) return;
   // Die Bibliothek muss VOR dem Tippen auf "Speichern" geladen sein, sonst blockiert
   // der Browser das Google-Anmeldefenster (Popups nur direkt nach einer Nutzeraktion).
   if (!sheetsConfigured()) return;
@@ -2192,7 +2217,7 @@ function initGisTokenClient() {
         _pendingTokenCbs = [];
         return;
       }
-      localStorage.setItem(SHEETS_TOKEN_KEY, JSON.stringify({
+      store.setRaw(SHEETS_TOKEN_KEY, JSON.stringify({
         access_token: resp.access_token,
         expires: Date.now() + (resp.expires_in || 3600) * 1000
       }));
@@ -2208,6 +2233,7 @@ function initGisTokenClient() {
 }
 
 function withSheetsToken(cb) {
+  if (!CB.sync.usesOAuth()) { cb("script"); return; } // Apps Script: Token steckt in der Anfrage
   var t = getStoredSheetsToken();
   if (t) { cb(t.access_token); return; }
   if (!_gisTokenClient) initGisTokenClient();
@@ -2222,9 +2248,17 @@ function withSheetsToken(cb) {
 }
 
 function sheetsDisconnect() {
+  if (!CB.sync.usesOAuth()) {
+    if (!confirm("Sync-Token auf diesem Geraet loeschen? Die Daten bleiben in App und Sheet.")) return;
+    var p = CB.profile(); p.sync.token = ""; CB.saveProfile(p);
+    saveSheetsConfigObj({});
+    renderSheetsStatus(); renderProfileUi();
+    showToast("Sheet-Verbindung getrennt");
+    return;
+  }
   var t = getStoredSheetsToken();
   if (t && gisReady()) { try { google.accounts.oauth2.revoke(t.access_token, function(){}); } catch(e) {} }
-  localStorage.removeItem(SHEETS_TOKEN_KEY);
+  store.remove(SHEETS_TOKEN_KEY);
   var cfg = getSheetsConfig();
   delete cfg.lastSync;
   saveSheetsConfigObj(cfg);
@@ -2234,21 +2268,15 @@ function sheetsDisconnect() {
 
 // ---------- Sheets API ----------
 async function sheetsApi(token, method, path, body) {
-  var c = getSheetsConfig();
-  var url = "https://sheets.googleapis.com/v4/spreadsheets/" + c.sheetId + path;
-  var opts = { method: method, headers: { "Authorization": "Bearer " + token } };
-  if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-  var resp = await fetch(url, opts);
-  var data = null;
-  try { data = await resp.json(); } catch(e) {}
-  if (!resp.ok) {
-    var msg = (data && data.error && data.error.message) || ("HTTP " + resp.status);
-    if (resp.status === 401) { localStorage.removeItem(SHEETS_TOKEN_KEY); msg = "Anmeldung abgelaufen - bitte erneut synchronisieren."; }
-    else if (resp.status === 403) { msg = "Kein Zugriff: " + msg + " (Sheets-API im Cloud-Projekt aktiviert? Sheet mit diesem Konto erstellt?)"; }
-    else if (resp.status === 404) { msg = "Sheet nicht gefunden - Sheet-ID pruefen."; }
+  try {
+    return await CB.sync.request(token, method, path, body);
+  } catch(e) {
+    var msg = e.message;
+    if (e.status === 401) { store.remove(SHEETS_TOKEN_KEY); msg = "Anmeldung abgelaufen - bitte erneut synchronisieren."; }
+    else if (e.status === 403) { msg = "Kein Zugriff: " + msg + " (Sheets-API im Cloud-Projekt aktiviert? Sheet mit diesem Konto erstellt?)"; }
+    else if (e.status === 404) { msg = "Sheet nicht gefunden - Sheet-ID pruefen."; }
     throw new Error(msg);
   }
-  return data || {};
 }
 
 function sheetRange(tab, a1) { return "'" + tab + "'!" + a1; }
@@ -2340,7 +2368,7 @@ function buildGarminRow(date, d) {
 function getNutrientTotalsForDate(date) {
   // Tagessummen aus der Ernaehrungsseite (ernaehrung.html, gleicher Speicher)
   try {
-    var log = JSON.parse(localStorage.getItem("coach_bjoern_food_log")) || {};
+    var log = JSON.parse(store.getRaw("coach_bjoern_food_log")) || {};
     var day = log[date];
     if (!day || !day.length) return null;
     var t = { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0 };
@@ -2389,10 +2417,10 @@ function rowsForTab(tab, entries) {
 
 function collectDateEntries(prefix) {
   var out = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
     if (!k || k.indexOf("date_entry_" + prefix + "_") !== 0) continue;
-    try { out.push({ date: k.replace("date_entry_" + prefix + "_", ""), data: JSON.parse(localStorage.getItem(k)) }); } catch(e) {}
+    try { out.push({ date: k.replace("date_entry_" + prefix + "_", ""), data: JSON.parse(store.getRaw(k)) }); } catch(e) {}
   }
   out.sort(function(a, b) { return a.date.localeCompare(b.date); });
   return out;
@@ -2432,7 +2460,7 @@ function sheetsSyncSection(sec) {
     // alle Einheiten dieses Tages schreiben (Schluessel: Datum + Einheit)
     rows = rowsForTab("Training", getTrainingSessions(date).map(function(s, i) { return { date: date, index: i, data: s }; }));
   } else {
-    var raw = localStorage.getItem("date_entry_" + m.prefix + "_" + date);
+    var raw = store.getRaw("date_entry_" + m.prefix + "_" + date);
     if (!raw) return;
     var data;
     try { data = JSON.parse(raw); } catch(e) { return; }
@@ -2458,7 +2486,7 @@ function sheetsSyncTrainingAll() {
 }
 
 function sheetsFullSync() {
-  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst Client-ID und Sheet speichern.", "warn"); return; }
+  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst die Sheet-Verbindung im Profil einrichten.", "warn"); return; }
   sheetsRun("Vollstaendige Synchronisation", async function(token) {
     var total = await pullPlanAndCoach(token, false);
     var sections = Object.keys(SECTION_SYNC_MAP);
@@ -2476,6 +2504,7 @@ function sheetsFullSync() {
       }
       total += await sheetsUpsert(token, m.tab, rowsForTab(m.tab, entries));
     }
+    total += await CB.syncProfileSheet(sheetsApi, token);
     return total;
   }, true);
 }
@@ -2562,7 +2591,7 @@ function activatePlan(weeks) {
   for (var p = 1; p <= PLACEHOLDER_WEEKS_COUNT; p++) {
     trainingPlan.push({ week: last + p, focus: "Wartet auf neuen Plan", days: [], isPlaceholder: true });
   }
-  localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(trainingPlan));
+  store.setRaw(PLAN_STORAGE_KEY, JSON.stringify(trainingPlan));
   renderPlan();
   updateStartPage();
   loadStrengthForDate();
@@ -2578,7 +2607,7 @@ function setPlanLoadStatus(msg, kind) {
 }
 
 function renderPlanLoadStatus() {
-  var id = localStorage.getItem(PLAN_ID_KEY);
+  var id = store.getRaw(PLAN_ID_KEY);
   if (!id) { setPlanLoadStatus("Noch kein Plan aus dem Sheet geladen.", "info"); return; }
   var first = getKWMonday(1), lastReal = trainingPlan.filter(function(w) { return !w.isPlaceholder; }).length;
   var end = getKWMonday(Math.max(1, lastReal));
@@ -2587,7 +2616,7 @@ function renderPlanLoadStatus() {
 
 // ---------- Coach-Notizen ----------
 function getCoachNotes() {
-  try { return JSON.parse(localStorage.getItem(COACH_NOTES_KEY)) || null; } catch(e) { return null; }
+  try { return JSON.parse(store.getRaw(COACH_NOTES_KEY)) || null; } catch(e) { return null; }
 }
 
 function renderCoachNotes() {
@@ -2621,7 +2650,7 @@ function renderCoachNotes() {
 // ---------- Laden ----------
 async function pullPlanAndCoach(token, onlyIfNew) {
   var coachRows = await sheetsGetValues(token, "Coach", "A2:D");
-  localStorage.setItem(COACH_NOTES_KEY, JSON.stringify({
+  store.setRaw(COACH_NOTES_KEY, JSON.stringify({
     loadedAt: Date.now(),
     rows: coachRows.filter(function(r) { return shCell(r, 1) || shCell(r, 2); }).map(function(r) {
       return { bereich: shCell(r, 0), schluessel: shCell(r, 1), wert: shCell(r, 2), stand: sheetDate(r[3]) || shCell(r, 3) };
@@ -2635,13 +2664,13 @@ async function pullPlanAndCoach(token, onlyIfNew) {
 
   var res = planFromSheetRows(await sheetsGetValues(token, "Plaene", "A2:M"));
   if (!res.ok) { setPlanLoadStatus(res.msg, onlyIfNew ? "info" : "warn"); return 0; }
-  if (onlyIfNew && res.planId === localStorage.getItem(PLAN_ID_KEY) && res.sig === localStorage.getItem(PLAN_SIG_KEY)) {
+  if (onlyIfNew && res.planId === store.getRaw(PLAN_ID_KEY) && res.sig === store.getRaw(PLAN_SIG_KEY)) {
     renderPlanLoadStatus();
     return 0;
   }
   activatePlan(res.weeks);
-  localStorage.setItem(PLAN_ID_KEY, res.planId);
-  localStorage.setItem(PLAN_SIG_KEY, res.sig);
+  store.setRaw(PLAN_ID_KEY, res.planId);
+  store.setRaw(PLAN_SIG_KEY, res.sig);
   renderPlanLoadStatus();
   showToast("Plan " + res.planId + " aktiv (ab KW " + res.weeks[0].kw + ")");
   return res.weeks.length;
@@ -2649,11 +2678,16 @@ async function pullPlanAndCoach(token, onlyIfNew) {
 
 function sheetsLoadCoachData(silent) {
   if (!sheetsConfigured()) {
-    if (!silent) { setPlanLoadStatus("Erst Client-ID und Sheet eintragen und speichern.", "warn"); switchTab("export"); }
+    if (!silent) { setPlanLoadStatus("Erst die Sheet-Verbindung im Profil einrichten.", "warn"); switchTab("export"); }
     return;
   }
-  if (silent && !getStoredSheetsToken()) return; // ohne Nutzeraktion kein Anmelde-Popup
-  sheetsRun("Sheet: Plan und Coach-Notizen laden", function(token) { return pullPlanAndCoach(token, silent); }, false);
+  if (silent && CB.sync.usesOAuth() && !getStoredSheetsToken()) return; // ohne Nutzeraktion kein Anmelde-Popup
+  sheetsRun("Sheet: Plan und Coach-Notizen laden", async function(token) {
+    var n = await pullPlanAndCoach(token, silent);
+    n += await CB.syncProfileSheet(sheetsApi, token); // holt auch den Status vom Coach (z. B. bestaetigt)
+    renderProfileUi();
+    return n;
+  }, false);
 }
 
 // ============================================================
@@ -2667,9 +2701,13 @@ function sheetsLoadCoachData(silent) {
 var TC_CORE_HEADERS = ["Datum","Gewicht kg","Energie","Motivation","Stress","Muskelkater","Notizen"];
 var TC_CORE_FIELDS  = ["currentWeight","energy","motivation","stress","soreness","recoveryNotes"];
 var TC_COLS_KEY     = "coach_bjoern_tc_cols";
-var TC_DEFAULT_DEFS = [
+// Standard-Abfragen, solange der Coach im Tab Coach nichts festlegt:
+// migriertes Altprofil behaelt Wade links/rechts, neue Profile eine allgemeine Skala.
+var TC_DEFAULT_DEFS = CB.profile().migratedAt ? [
   { name: "Wade links",  type: "skala", hint: "0 = kein Schmerz" },
   { name: "Wade rechts", type: "skala", hint: "0 = kein Schmerz" }
+] : [
+  { name: "Beschwerden", type: "skala", hint: "0 = keine" }
 ];
 var TC_LEGACY_IDS = { "wade links": "calfLeft", "wade rechts": "calfRight" };
 
@@ -2681,7 +2719,7 @@ function tcFieldId(name) {
 
 function getCheckDefs() {
   var notes = null;
-  try { notes = JSON.parse(localStorage.getItem("coach_bjoern_coach_notes")); } catch(e) {}
+  try { notes = JSON.parse(store.getRaw("coach_bjoern_coach_notes")); } catch(e) {}
   var defs = [];
   ((notes && notes.rows) || []).forEach(function(n) {
     if (String(n.bereich).trim().toLowerCase() !== "abfrage" || !n.schluessel) return;
@@ -2694,8 +2732,8 @@ function getCheckDefs() {
 }
 
 function getTcCols() {
-  try { var c = JSON.parse(localStorage.getItem(TC_COLS_KEY)); if (Array.isArray(c) && c.length) return c; } catch(e) {}
-  return ["Wade links", "Wade rechts"]; // entspricht dem bisherigen Sheet
+  try { var c = JSON.parse(store.getRaw(TC_COLS_KEY)); if (Array.isArray(c) && c.length) return c; } catch(e) {}
+  return TC_DEFAULT_DEFS.map(function(d) { return d.name; }); // Altprofil: entspricht dem bisherigen Sheet
 }
 
 function addTcCols(names) {
@@ -2705,11 +2743,12 @@ function addTcCols(names) {
     var exists = cols.some(function(c) { return c.toLowerCase() === nm.toLowerCase(); });
     if (!exists && TC_CORE_HEADERS.indexOf(nm) === -1) { cols.push(nm); changed = true; }
   });
-  localStorage.setItem(TC_COLS_KEY, JSON.stringify(cols));
+  store.setRaw(TC_COLS_KEY, JSON.stringify(cols));
   SHEET_TABS["Tagescheck"].headers = TC_CORE_HEADERS.concat(cols);
   if (changed) _sheetsStructureOk = false;
   return changed;
 }
+SHEET_TABS["Tagescheck"].headers = TC_CORE_HEADERS.concat(getTcCols());
 
 function renderDynamicChecks() {
   var box = document.getElementById("dynamicChecks");
@@ -2808,7 +2847,7 @@ async function restoreFromSheet(token) {
     var d = sheetDate(r[0]); if (!d) return;
     var e = { todayDate: d };
     tcHead.forEach(function(h, i) { if (i > 0 && h) e[tcCore[h] || tcFieldId(h)] = shCell(r, i); });
-    localStorage.setItem("date_entry_todayDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_todayDate_" + d, JSON.stringify(e)); n++;
   });
 
   (await sheetsGetValues(token, "Garmin", "A2:F")).forEach(function(r) {
@@ -2816,7 +2855,7 @@ async function restoreFromSheet(token) {
     var keys = ["bodyBattery","garminSleep","garminRHR","garminHRV","garminTrainingStatus"];
     var e = { garminDate: d };
     keys.forEach(function(k, i) { e[k] = shCell(r, i + 1); });
-    localStorage.setItem("date_entry_garminDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_garminDate_" + d, JSON.stringify(e)); n++;
   });
 
   (await sheetsGetValues(token, "Ernaehrung", "A2:V")).forEach(function(r) {
@@ -2825,7 +2864,7 @@ async function restoreFromSheet(token) {
     var e = { nutritionDate: d, chili: shBool(r, 20), cinnamon: shBool(r, 21) };
     checks.forEach(function(k, i) { e[k] = shBool(r, i + 1); });
     for (var m = 1; m <= 4; m++) { var meal = splitMeal(shCell(r, 9 + m)); e["meal" + m + "Time"] = meal.time; e["meal" + m + "Note"] = meal.note; }
-    localStorage.setItem("date_entry_nutritionDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_nutritionDate_" + d, JSON.stringify(e)); n++;
   });
 
   var kr = groupByDate(await sheetsGetValues(token, "Kraft", "A2:D"));
@@ -2838,7 +2877,7 @@ async function restoreFromSheet(token) {
       e.strengthMeta.push({ id: id, name: name, soll: shCell(r, 2) });
       e[id] = shCell(r, 3);
     });
-    localStorage.setItem("date_entry_strengthDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_strengthDate_" + d, JSON.stringify(e)); n++;
   });
 
   n += await pullPlanAndCoach(token, false);
@@ -2846,7 +2885,7 @@ async function restoreFromSheet(token) {
 }
 
 function sheetsRestoreAll() {
-  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst Client-ID und Sheet speichern.", "warn"); return; }
+  if (!sheetsConfigured()) { setSheetsStatus("Bitte erst die Sheet-Verbindung im Profil einrichten.", "warn"); return; }
   if (!confirm("Alle Daten aus dem Sheet in die App laden? Eintraege mit gleichem Datum werden ueberschrieben.")) return;
   sheetsRun("Wiederherstellung aus Sheet", async function(token) {
     var n = await restoreFromSheet(token);
@@ -2857,7 +2896,7 @@ function sheetsRestoreAll() {
 }
 
 function loadCustomPlan() {
-  var raw = localStorage.getItem(PLAN_STORAGE_KEY);
+  var raw = store.getRaw(PLAN_STORAGE_KEY);
   if (!raw) return;
   try {
     var p = JSON.parse(raw);
@@ -2878,7 +2917,7 @@ var COACH_QUOTES = [
   "Ein Ruhetag ist kein verlorener Tag. Er ist Investition.",
   "Kadenz ueber 170 spm - dein Ziel bei jedem Lauf.",
   "Protein direkt nach dem Training. Kein Verhandeln.",
-  "Wade im gruenen Bereich? Dann volle Kraft voraus!",
+  "Beschwerde-Ampel auf Gruen? Dann volle Kraft voraus!",
   "Long Run auf Donnerstag - Struktur bringt Fortschritt."
 ];
 
@@ -2957,7 +2996,7 @@ function updateStartPage() {
   var h = now.getHours();
   var greet = h < 12 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend";
   var greetEl = document.querySelector(".hero-greeting");
-  if (greetEl) greetEl.textContent = greet + ", Stefan";
+  if (greetEl) greetEl.textContent = greet + (CB.profile().name ? ", " + CB.profile().name : "");
 
   function setEl(id, val) { var el = document.getElementById(id); if (el) el.textContent = val; }
 
@@ -2973,7 +3012,7 @@ function updateStartPage() {
   }
 
   var weight = caNum(d.currentWeight) > 30 ? caNum(d.currentWeight) : getCurrentWeight();
-  var goalW  = parseFloat(d.goalWeight    || 69);
+  var goalW  = parseFloat(d.goalWeight) || cbGoalW();
   setEl("tileWeight",    fmtKg(weight) + " kg");
   setEl("tileWeightSub", fmtKg(weight - goalW) + " kg bis Ziel");
 
@@ -3098,14 +3137,14 @@ function triggerInstall() {
 // ERNAEHRUNGS-UEBERSICHT (Daten aus ernaehrung.html, gleicher Speicher)
 // ============================================================
 var FOOD_MEALS = [["fruehstueck", "Fr\u00fchst\u00fcck"], ["mittag", "Mittagessen"], ["abend", "Abendessen"], ["snack", "Snacks"]];
-function foodLoad(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch(e) { return d; } }
+function foodLoad(k, d) { try { var v = JSON.parse(store.getRaw(k)); return v == null ? d : v; } catch(e) { return d; } }
 function foodIso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
 function foodAddDays(iso, n) { var p = iso.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return foodIso(d); }
 function foodSum(list) { var t = { kcal: 0, protein: 0, carbs: 0, fat: 0 }; list.forEach(function(e) { for (var k in t) t[k] += parseFloat(e[k]) || 0; }); return t; }
 function foodKc(n) { return Math.round(n).toLocaleString("de-DE"); }
 function foodWeightNear(date) {
   for (var i = 0; i < 14; i++) {
-    try { var w = parseFloat(JSON.parse(localStorage.getItem("date_entry_todayDate_" + foodAddDays(date, -i))).currentWeight); if (w > 30) return w; } catch(e) {}
+    try { var w = parseFloat(JSON.parse(store.getRaw("date_entry_todayDate_" + foodAddDays(date, -i))).currentWeight); if (w > 30) return w; } catch(e) {}
   }
   return 75;
 }
@@ -3113,7 +3152,7 @@ function foodDur(s) { s = String(s || "").trim(); if (!s) return 0; var p = s.sp
 // Trainingsverbrauch wie auf der Ernaehrungsseite: Garmin-kcal, sonst Schaetzung
 function foodTrainingKcal(date) {
   var sessions = [];
-  try { var o = JSON.parse(localStorage.getItem("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
+  try { var o = JSON.parse(store.getRaw("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
   var w = foodWeightNear(date), k = 0, est = false, n = 0;
   sessions.forEach(function(s) {
     var kcal = parseFloat(s.runKcal) || 0;
@@ -3127,7 +3166,7 @@ function foodTrainingKcal(date) {
 // Tagestyp wie auf der Ernaehrungsseite, aber immer aus dem aktuellen Training berechnet
 function foodDayInfo(date, snap) {
   var sessions = [];
-  try { var o = JSON.parse(localStorage.getItem("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
+  try { var o = JSON.parse(store.getRaw("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
   sessions = sessions.filter(function(s) { return parseFloat(s.runKm) > 0 || s.runTime || parseFloat(s.runKcal) > 0; });
   var rank = { rest: 0, kraft: 1, ausdauer: 2, schwelle: 3, hiit: 4 }, type = "rest";
   sessions.forEach(function(s) {
@@ -3136,7 +3175,7 @@ function foodDayInfo(date, snap) {
     if (rank[f] > rank[type]) type = f;
   });
   if (type === "rest") {
-    try { var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {}; if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) type = "kraft"; } catch(e) {}
+    try { var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {}; if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) type = "kraft"; } catch(e) {}
   }
   // Ohne erfasstes Training: Einschaetzung der Ernaehrungsseite (enthaelt den Plan) uebernehmen
   if (type === "rest" && snap.days && snap.days[date]) return snap.days[date];
@@ -3226,7 +3265,7 @@ function applyDateLogic(dateFieldId, fieldsToReset) {
   var chosenDate = el.value;
   if (!chosenDate) return;
   var dateKey = "date_entry_" + dateFieldId + "_" + chosenDate;
-  var existing = localStorage.getItem(dateKey);
+  var existing = store.getRaw(dateKey);
   if (!existing) {
     resetFieldGroup(fieldsToReset);
   } else {
@@ -3250,7 +3289,7 @@ function onDateChange(dateFieldId, fieldsToReset) {
     var chosenDate = el.value;
     if (!chosenDate) return;
     var dateKey = "date_entry_" + dateFieldId + "_" + chosenDate;
-    var existing = localStorage.getItem(dateKey);
+    var existing = store.getRaw(dateKey);
     applyDateLogic(dateFieldId, fieldsToReset);
     if (!existing) {
       showToast("Neues Datum - Felder zurueckgesetzt");
@@ -3270,7 +3309,7 @@ function saveDateEntry(dateFieldId, fields) {
     data[id] = el.type === "checkbox" ? el.checked : el.value;
   });
   data[dateFieldId] = dateEl.value;
-  localStorage.setItem("date_entry_" + dateFieldId + "_" + dateEl.value, JSON.stringify(data));
+  store.setRaw("date_entry_" + dateFieldId + "_" + dateEl.value, JSON.stringify(data));
 }
 
 
@@ -3280,10 +3319,23 @@ function saveDateEntry(dateFieldId, fields) {
 // ============================================================
 // ATHLET-GRAFIKEN (SVG) UND 10-KM-PROGNOSE
 // ============================================================
-var RACE_DATE = new Date(2027, 4, 22); // Rennsteiglauf Halbmarathon, Oberhof -> Schmiedefeld
+// Zielgewicht ohne Eintrag: Profilwert, sonst letztes gemessenes Gewicht (= kein Abstand)
+function cbGoalW() {
+  var g = parseFloat(String(CB.profile().goalWeight || "").replace(",", "."));
+  if (g > 30) return g;
+  var ks = store.keys().filter(function(k) { return k.indexOf("date_entry_todayDate_") === 0; }).sort().reverse();
+  for (var i = 0; i < ks.length; i++) { try { var w = parseFloat(JSON.parse(store.getRaw(ks[i])).currentWeight); if (w > 30) return w; } catch(e) {} }
+  return 0;
+}
+// Wettkampf kommt aus dem Profil (naechstes Ziel mit Datum), sonst kein Countdown
+function cbRaceDate() {
+  var g = CB.mainGoal(), m = g && g.date && g.date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+var RACE_DATE = cbRaceDate();
 function athIso(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
 function athMonday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
-function athWeeksToRace() { return Math.round((athMonday(RACE_DATE) - athMonday(new Date())) / (7 * 86400000)); }
+function athWeeksToRace() { if (!RACE_DATE) return null; return Math.round((athMonday(RACE_DATE) - athMonday(new Date())) / (7 * 86400000)); }
 function athPhase(w) {
   if (w < 0) return ["Regeneration", "#9e9e9e"]; if (w === 0) return ["Rennwoche", "#e53935"]; if (w <= 2) return ["Tapering", "#ffb300"];
   if (w <= 8) return ["Aufbau 2", "#ff7043"]; if (w <= 16) return ["Aufbau 1", "#29b6f6"]; return ["Grundlage", "#4caf50"];
@@ -3293,9 +3345,9 @@ function athFmt(n, d) { return n.toFixed(d == null ? 1 : d).replace(".", ","); }
 function athDur(s) { s = String(s || "").trim(); if (!s) return 0; var p = s.split(/[:.]/).map(Number); if (p.some(isNaN)) return 0; return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60; }
 function athWeights() {
   var m = {};
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
-    if (k && k.indexOf("date_entry_todayDate_") === 0) { try { var w = athNum(JSON.parse(localStorage.getItem(k)).currentWeight); if (w > 30 && w < 250) m[k.slice(21)] = w; } catch(e) {} }
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
+    if (k && k.indexOf("date_entry_todayDate_") === 0) { try { var w = athNum(JSON.parse(store.getRaw(k)).currentWeight); if (w > 30 && w < 250) m[k.slice(21)] = w; } catch(e) {} }
   }
   return m;
 }
@@ -3310,13 +3362,17 @@ function athDay(date) {
     var lvl = f === "hiit" ? 2 : f === "schwelle" ? 1 : 0;
     if (o.lvl === undefined || lvl > o.lvl || (lvl === o.lvl && !bike && o.disc === "bike")) { o.lvl = lvl; o.disc = bike ? "bike" : "run"; }
   });
-  try { var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {}; o.strength = Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) {}
+  try { var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {}; o.strength = Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) {}
   return o;
 }
 
-// ---- 1) Weg nach Oberhof: stilisiertes Hoehenprofil mit Phasen und Standort ----
+// ---- 1) Weg zum Wettkampf (Ziel aus dem Profil): stilisiertes Hoehenprofil mit Phasen und Standort ----
 function renderRaceRoad() {
   var box = document.getElementById("athRoad"); if (!box) return;
+  var goal = CB.mainGoal();
+  var tt = document.getElementById("athRoadTitle");
+  if (tt) tt.innerHTML = "&#127937; " + (goal && goal.place ? "Weg nach " + CB.esc(goal.place.split(/\s*(?:->|\u2192)\s*/)[0]) : "Weg zum Ziel");
+  if (!RACE_DATE) { box.innerHTML = '<div style="font-size:0.85rem;color:var(--muted);">Noch kein Wettkampf mit Datum eingetragen. <a href="#" onclick="CB.showProfile();return false;" style="color:var(--accent);">Im Profil ergaenzen</a></div>'; return; }
   var w = athWeeksToRace(), ph = athPhase(w), SPAN = 32, W = 340, H = 150, x0 = 12, x1 = 318, base = 112;
   var prof = [0.42, 0.50, 0.46, 0.60, 0.55, 0.70, 0.66, 0.82, 0.78, 0.95, 0.88, 1.0, 0.86, 0.72, 0.60, 0.44, 0.34]; // stilisiert, kein echtes Profil
   var px = function(i) { return x0 + i / (prof.length - 1) * (x1 - x0); }, py = function(v) { return base - v * 70; };
@@ -3339,9 +3395,9 @@ function renderRaceRoad() {
   svg += '<circle cx="' + cx + '" cy="' + cy + '" r="14" fill="url(#youGlow)"/><circle cx="' + cx + '" cy="' + cy + '" r="5.5" fill="' + ph[1] + '" stroke="#fff" stroke-width="2"/>';
   svg += '<text x="' + Math.min(W - 40, Math.max(30, cx)) + '" y="' + (cy - 14) + '" text-anchor="middle" font-size="9" font-weight="700" fill="#f5f6f7">Du bist hier</text></svg>';
   var raceTxt = RACE_DATE.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  box.innerHTML = '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;"><span style="font-size:2rem;font-weight:800;line-height:1;">' + (w >= 0 ? w : 0) + '</span><span style="font-size:0.9rem;color:var(--muted);">' + (w === 1 ? 'Woche' : 'Wochen') + ' bis Oberhof</span>' +
+  box.innerHTML = '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;"><span style="font-size:2rem;font-weight:800;line-height:1;">' + (w >= 0 ? w : 0) + '</span><span style="font-size:0.9rem;color:var(--muted);">' + (w === 1 ? 'Woche' : 'Wochen') + ' bis ' + CB.esc(goal ? (goal.place ? goal.place.split(/\s*(?:->|\u2192)\s*/)[0] : goal.name) : 'zum Ziel') + '</span>' +
     '<span style="margin-left:auto;background:' + ph[1] + ';color:#0a1a0a;border-radius:8px;padding:3px 10px;font-size:0.75rem;font-weight:800;">' + ph[0] + '</span></div>' + svg +
-    '<div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Rennsteiglauf Halbmarathon am ' + raceTxt + ' &middot; Profil stilisiert</div>';
+    '<div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">' + CB.esc(goal ? goal.name : "Wettkampf") + ' am ' + raceTxt + ' &middot; Profil stilisiert</div>';
 }
 
 // ---- 2) Trainings-Kalender: 12 Wochen als Farbfelder ----
@@ -3377,7 +3433,7 @@ function renderWeightSvg() {
   var wm = athWeights(), N = 84, today = new Date(), pts = [];
   for (var i = N - 1; i >= 0; i--) { var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i), w = wm[athIso(d)]; if (w) pts.push({ x: N - 1 - i, w: w }); }
   if (pts.length < 2) { box.innerHTML = '<div style="text-align:center;color:var(--muted);font-size:0.8rem;padding:24px;background:var(--surface-2);border-radius:10px;border:1px dashed #444;">Noch zu wenige Gewichtswerte. Trag dein Gewicht im Tagescheck ein.</div>'; return; }
-  var goalEl = document.getElementById("goalWeight"), goal = athNum(goalEl ? goalEl.value : 69) || 69;
+  var goalEl = document.getElementById("goalWeight"), goal = athNum(goalEl ? goalEl.value : 0) || cbGoalW();
   var avgPts = pts.map(function(p) { var near = pts.filter(function(q) { return q.x <= p.x && q.x > p.x - 7; }); return { x: p.x, w: near.reduce(function(s, q) { return s + q.w; }, 0) / near.length }; });
   var all = pts.map(function(p) { return p.w; }).concat([goal]), mn = Math.min.apply(null, all) - 0.5, mx = Math.max.apply(null, all) + 0.5;
   var W = 340, H = 170, pl = 30, pr = 8, pt = 10, pb = 20, X = function(x) { return pl + x / (N - 1) * (W - pl - pr); }, Y = function(w) { return pt + (H - pt - pb) * (1 - (w - mn) / (mx - mn)); };
@@ -3426,7 +3482,7 @@ function wf10Defaults() {
   var wm = athWeights(), ks = Object.keys(wm).sort(), w0 = ks.length ? wm[ks[ks.length - 1]] : 74, km = 0, start = athMonday(new Date());
   for (var i = 1; i <= 28; i++) { var d = new Date(start); d.setDate(start.getDate() - i); km += athDay(athIso(d)).run; }
   var avgKm = Math.round(km / 4) || 20, weeks = Math.max(4, Math.min(30, athWeeksToRace() || 12));
-  var goalEl = document.getElementById("goalWeight"), goalW = athNum(goalEl ? goalEl.value : 69) || 69;
+  var goalEl = document.getElementById("goalWeight"), goalW = athNum(goalEl ? goalEl.value : 0) || cbGoalW();
   return { w0: w0, weight: Math.round(Math.min(w0, Math.max(goalW, w0 - 0.25 * weeks)) * 2) / 2, avgKm: avgKm, km: avgKm, q: 1, weeks: weeks,
            p0: wf10Pace((document.getElementById("current10kPace") || {}).value), goal: wf10Pace((document.getElementById("goal10kPace") || {}).value) };
 }
@@ -3462,7 +3518,7 @@ function renderWhatIf10(reset) {
   el("wf10Chart").innerHTML = svg;
   var dPace = pEnd - s.p0, toGoal = pEnd - s.goal, notes = [];
   var wPart = s.p0 * (Math.pow(s.weight / s.w0, 0.9) - 1), tPart = dPace - wPart;
-  if (s.q === 2) notes.push("Zwei harte Einheiten pro Woche: Deine Regel ist höchstens ein CV-Lauf. Mehr Intensität erhöht das Verletzungsrisiko, vor allem für die Wade.");
+  if (s.q === 2) notes.push("Zwei harte Einheiten pro Woche erhöhen das Verletzungsrisiko deutlich – meist reicht eine.");
   if (s.km > s.avgKm * 1.1) notes.push("Von " + s.avgKm + " auf " + s.km + " km braucht bei höchstens +10 % pro Woche etwa " + Math.ceil(Math.log(s.km / s.avgKm) / Math.log(1.1)) + " Wochen Anlauf.");
   if (s.w0 - s.weight > 0.5 * s.weeks) notes.push("Mehr als 0,5 kg Abnahme pro Woche kostet Trainingsqualität – der Gewinn auf dem Papier kommt dann nicht an.");
   if (s.q === 0) notes.push("Ohne Qualitätseinheit fehlt der Tempo-Reiz – das Modell rechnet deshalb mit weniger Fortschritt.");
@@ -3470,12 +3526,12 @@ function renderWhatIf10(reset) {
     '<div style="font-size:0.85rem;margin-top:2px;">' + wf10Fmt(pEnd) + ' min/km &middot; ' + (dPace < 0 ? Math.round(-dPace) + ' s/km schneller' : Math.round(dPace) + ' s/km langsamer') + ' als heute (' + wf10Fmt(s.p0) + ')</div>' +
     '<div style="font-size:0.85rem;margin-top:4px;">' + (toGoal <= 0 ? '<b style="color:#66d16a;">Ziel ' + wf10Fmt(s.goal) + '/km erreicht</b> (' + Math.round(-toGoal) + ' s/km Reserve)' : 'Bis zum Ziel ' + wf10Fmt(s.goal) + '/km fehlen noch <b>' + Math.round(toGoal) + ' s/km</b>') + '</div>' +
     '<div style="font-size:0.8rem;color:var(--muted);margin-top:6px;">Davon Training: ' + (tPart <= 0 ? '−' : '+') + Math.abs(Math.round(tPart)) + ' s/km &middot; Gewicht: ' + (wPart <= 0 ? '−' : '+') + Math.abs(Math.round(wPart)) + ' s/km</div>' +
-    '<div style="font-size:0.85rem;margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);">Halbmarathon flach: <b>' + wf10Fmt(hm) + '</b> (' + wf10Fmt(hm / 21.0975) + '/km). Der Rennsteig ist wellig – dort eher einige Minuten mehr.</div>' +
+    '<div style="font-size:0.85rem;margin-top:8px;padding-top:8px;border-top:1px solid var(--surface-3);">Halbmarathon flach: <b>' + wf10Fmt(hm) + '</b> (' + wf10Fmt(hm / 21.0975) + '/km).</div>' +
     notes.map(function(n) { return '<div style="font-size:0.8rem;background:var(--surface-2);border-left:3px solid #ffb300;border-radius:8px;padding:7px 9px;margin-top:8px;">' + n + '</div>'; }).join("") +
     '<div style="font-size:0.7rem;color:var(--muted);margin-top:8px;">Grobe Modellrechnung zur Orientierung, keine Zusage. Schlaf, Gesundheit und Tagesform sind nicht eingerechnet.</div>';
 }
 function wf10FromNutrition() {
-  var r = null; try { r = JSON.parse(localStorage.getItem("coach_bjoern_whatif_weight")); } catch(e) {}
+  var r = null; try { r = JSON.parse(store.getRaw("coach_bjoern_whatif_weight")); } catch(e) {}
   if (!r || !r.weight) { showToast("Erst die Prognose auf der Ernaehrungsseite oeffnen"); return; }
   if (!wf10) wf10 = wf10Defaults();
   wf10.weight = Math.max(wf10.w0 - 7, Math.min(wf10.w0 + 2, r.weight)); wf10.weeks = Math.max(4, Math.min(30, r.weeks || wf10.weeks));
@@ -3493,11 +3549,11 @@ var CAP_LTL_DAYS = 42, CAP_STL_DAYS = 7, CAP_SCALE = 10;
 var CAP_STL_W = { "": 1, ausdauer: 1, schwelle: 1.2, hiit: 1.4 };
 function capTeToRpe(x) { var a = athNum(x.runTeAerob), n = athNum(x.runTeAnaerob); return a > 0 ? Math.max(1, Math.min(10, 1 + 2 * a + 1.5 * n)) : 0; }
 function capFocus(x) { return x.runFocus || (athNum(x.runTeAnaerob) >= 3 ? "hiit" : athNum(x.runTeAerob) >= 4 ? "schwelle" : athNum(x.runRPE) >= 7 ? "schwelle" : ""); }
-function capMaxHR() { var el = document.getElementById("maxHR"), v = el ? athNum(el.value) : 0; if (!v) { try { v = athNum((JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}).maxHR); } catch(e) {} } return v > 120 && v < 230 ? v : 0; }
+function capMaxHR() { var el = document.getElementById("maxHR"), v = el ? athNum(el.value) : 0; if (!v) { try { v = athNum((JSON.parse(store.getRaw(STORAGE_KEY)) || {}).maxHR); } catch(e) {} } return v > 120 && v < 230 ? v : 0; }
 var _capRhrCache = null;
 function capRestHR(date) {
   // Ruhepuls des Tages, sonst letzter Wert davor (max. 7 Tage alt)
-  if (!_capRhrCache) { _capRhrCache = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("date_entry_garminDate_") === 0) { try { var v = athNum(JSON.parse(localStorage.getItem(k)).garminRHR); if (v > 25 && v < 110) _capRhrCache[k.slice(22)] = v; } catch(e) {} } } }
+  if (!_capRhrCache) { _capRhrCache = {}; for (var i = 0; i < store.length(); i++) { var k = store.key(i); if (k && k.indexOf("date_entry_garminDate_") === 0) { try { var v = athNum(JSON.parse(store.getRaw(k)).garminRHR); if (v > 25 && v < 110) _capRhrCache[k.slice(22)] = v; } catch(e) {} } } }
   var d = parseLocalDate(date);
   for (var j = 0; j < 8; j++) { var iso = athIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() - j)); if (_capRhrCache[iso]) return _capRhrCache[iso]; }
   return 0;
@@ -3518,7 +3574,7 @@ function capSessions(date) {
     out.push({ date: date, disc: bike ? "bike" : "run", min: min, km: km, rpe: rpe, src: src, load: min * rpe, trimp: trimp, focus: f, hf: hf, sec: sec });
   });
   try {
-    var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {};
+    var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {};
     if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) {
       var dauer = athNum(st.strDauer);
       if (!dauer) { dauer = 25; try { getWeekStrengthSessions(date).forEach(function(se) { if (se.title === st.strengthSession && parseInt(se.dauer)) dauer = parseInt(se.dauer); }); } catch(e) {} }
@@ -3559,8 +3615,8 @@ function capNow() {
 // Zeitraum im Athlet-Tab
 var CAP_RANGES = [["1W", 7, "1 Woche"], ["4W", 28, "4 Wochen"], ["3M", 91, "3 Monate"], ["6M", 182, "6 Monate"], ["1J", 365, "1 Jahr"]];
 var _capRange = "4W";
-try { _capRange = localStorage.getItem("coach_bjoern_cap_range") || "4W"; } catch(e) {}
-function setCapRange(r) { _capRange = r; try { localStorage.setItem("coach_bjoern_cap_range", r); } catch(e) {} renderCapacity(); }
+try { _capRange = store.getRaw("coach_bjoern_cap_range") || "4W"; } catch(e) {}
+function setCapRange(r) { _capRange = r; try { store.setRaw("coach_bjoern_cap_range", r); } catch(e) {} renderCapacity(); }
 
 function renderCapacity() {
   var box = document.getElementById("athCapacity"); if (!box) return;
@@ -3666,7 +3722,7 @@ function readinessMarkers() {
   m.push({ k: "Kapazität", v: cn.now.cap == null ? "-" : (cn.now.cap > 0 ? "+" : "") + Math.round(cn.now.cap) + " % · " + cs.t, lvl: cn.now.cap == null ? -1 : cs.t === "Überlastung" ? 2 : cn.now.cap < -30 ? 1 : 0 });
   // Ruhepuls gegen eigenes Normalniveau (Median der 28 Tage davor)
   var rhr = athNum(val("garminRHR")), base = [], d0 = new Date();
-  for (var i = 1; i <= 28; i++) { var iso = athIso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i)); try { var e = JSON.parse(localStorage.getItem("date_entry_garminDate_" + iso)); var r = e ? athNum(e.garminRHR) : 0; if (r > 25) base.push(r); } catch(err) {} }
+  for (var i = 1; i <= 28; i++) { var iso = athIso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i)); try { var e = JSON.parse(store.getRaw("date_entry_garminDate_" + iso)); var r = e ? athNum(e.garminRHR) : 0; if (r > 25) base.push(r); } catch(err) {} }
   base.sort(function(a, b) { return a - b; });
   var med = base.length >= 5 ? base[Math.floor(base.length / 2)] : 0;
   if (rhr) { var dlt = med ? rhr - med : 0; m.push({ k: "Ruhepuls", v: rhr + " bpm" + (med ? " (normal " + med + ", " + (dlt > 0 ? "+" : "") + dlt + ")" : ""), lvl: !med ? 0 : dlt >= 5 ? 2 : dlt >= 3 ? 1 : 0 }); }
@@ -3680,7 +3736,7 @@ function renderReadiness() {
   var box = document.getElementById("startReadiness"); if (!box) return;
   var m; try { m = readinessMarkers(); } catch(e) { box.innerHTML = ""; return; }
   var red = m.filter(function(x) { return x.lvl === 2; }).length, yel = m.filter(function(x) { return x.lvl === 1; }).length, known = m.filter(function(x) { return x.lvl >= 0; }).length;
-  var o = known < 2 ? { col: "#9a9fa6", t: "Zu wenig Daten", tip: "Garmin-Werte von heute im Heute-Tab eintragen." }
+  var o = known < 2 ? { col: "#9a9fa6", t: "Zu wenig Daten", tip: CB.profile().hasGarmin ? "Garmin-Werte von heute im Heute-Tab eintragen." : "Mit Training und Tagescheck waechst die Datenbasis." }
         : red >= 1 || yel >= 3 ? { col: "#e53935", t: "Erholung vor Belastung", tip: "Heute locker oder frei - keine Intensität." }
         : yel >= 1 ? { col: "#ffb300", t: "Mit Vorsicht", tip: "Plan möglich, Qualität nach Gefühl und eher am unteren Ende." }
         : { col: "#4caf50", t: "Bereit", tip: "Alle Werte im grünen Bereich - Plan wie vorgesehen." };
@@ -3702,7 +3758,7 @@ function updateAthleteTab() {
   // Profil
   // Heute eingetragen > zuletzt eingetragenes Gewicht > Standardwert
   var weight  = parseFloat(d.currentWeight) || (function() { var wm = athWeights(), ks = Object.keys(wm).sort(); return ks.length ? wm[ks[ks.length - 1]] : 74; })();
-  var goalW   = parseFloat(d.goalWeight    || 69);
+  var goalW   = parseFloat(d.goalWeight) || cbGoalW();
   setEl("athProfileWeight",     weight + " kg");
   setEl("athProfileGoalWeight", goalW + " kg");
   setEl("athProfilePace",       d.current10kPace || "-");
@@ -3715,7 +3771,7 @@ function updateAthleteTab() {
   var currentPlanWeek = findPlanWeekForDate(range.monday);
   setEl("athProfilePhase", currentPlanWeek ? (currentPlanWeek.phase || currentPlanWeek.focus || "-") : "-");
 
-  setEl("athProfilePlanId", localStorage.getItem(PLAN_ID_KEY) || "Noch nicht aus Sheet geladen");
+  setEl("athProfilePlanId", store.getRaw(PLAN_ID_KEY) || "Noch nicht aus Sheet geladen");
 
   // Fortschritt
   var wpA = getWeekProgress(new Date());
@@ -3750,7 +3806,7 @@ function updateAthleteTab() {
 function updateGoalDiff() {
   var wInfo = getCurrentWeightInfo();
   var curW  = wInfo ? wInfo.kg : 74;
-  var goalW = parseFloat(document.getElementById("goalWeight")    ? document.getElementById("goalWeight").value    : 69) || 69;
+  var goalW = parseFloat(document.getElementById("goalWeight")    ? document.getElementById("goalWeight").value    : 0) || cbGoalW();
   var curWDisplayEl = document.getElementById("currentWeightDisplay");
   if (curWDisplayEl) {
     curWDisplayEl.textContent = wInfo ? fmtKg(curW) + " kg" : "-";
@@ -3769,8 +3825,8 @@ function updateGoalDiff() {
     }
   }
   // Pace diff (simple string compare mm:ss)
-  var curP  = document.getElementById("current10kPace") ? document.getElementById("current10kPace").value : "4:55";
-  var goalP = document.getElementById("goal10kPace")    ? document.getElementById("goal10kPace").value    : "4:35";
+  var curP  = document.getElementById("current10kPace") ? document.getElementById("current10kPace").value : "";
+  var goalP = document.getElementById("goal10kPace")    ? document.getElementById("goal10kPace").value    : "";
   var pEl = document.getElementById("paceDiff");
   if (pEl && curP && goalP) {
     function paceToSec(p) { var parts = p.split(":"); return parseInt(parts[0]||0)*60 + parseInt(parts[1]||0); }
@@ -3858,19 +3914,89 @@ document.addEventListener("DOMContentLoaded", function() {
   updateAthleteTab();
   updateHeaderStats();
 
-  document.getElementById("sheetsSaveBtn").addEventListener("click", saveSheetsSettings);
+  document.getElementById("sheetsSaveBtn").addEventListener("click", function() { CB.showProfile(); });
   document.getElementById("sheetsSyncBtn").addEventListener("click", sheetsFullSync);
   document.getElementById("sheetsDisconnectBtn").addEventListener("click", sheetsDisconnect);
   document.getElementById("sheetsLoadPlanBtn").addEventListener("click", function() { sheetsLoadCoachData(false); });
   document.getElementById("sheetsRestoreBtn").addEventListener("click", sheetsRestoreAll);
-  localStorage.removeItem("coach_bjoern_memory"); // altes YAML-Memory (V3) - ersetzt durch Tab Coach
+  store.remove("coach_bjoern_memory"); // altes YAML-Memory (V3) - ersetzt durch Tab Coach
   restoreSheetsSettings();
   renderSheetsStatus();
   renderPlanLoadStatus();
   renderCoachNotes();
   preloadGis();
   sheetsLoadCoachData(true); // still pruefen, ob ein neuer Plan im Sheet liegt (nur mit gueltiger Anmeldung)
+  renderProfileUi();
+  CB.onProfileSaved = function() {
+    renderProfileUi();
+    if (sheetsConfigured() && (!CB.sync.usesOAuth() || getStoredSheetsToken()))
+      sheetsRun("Sheet: Profil", function(token) { return CB.syncProfileSheet(sheetsApi, token); }, false);
+  };
+  if (CB.handleSetupLink()) return;
+  if (CB.needsSetup) { CB.startWizard({ fresh: true }); return; }
+  CB.ui.maybeShowMigration();
+  if (CB.profile().profileDirty) CB.onProfileSaved(); // nicht gesendete Profil-Aenderungen nachholen
 });
+
+// ---------- Profil in der Oberflaeche (Name, Farbe, Status) ----------
+// Bereiche je nach Profil ein-/ausblenden (Sportarten, Garmin, Ernaehrung)
+var CB_FEIL_ONLY = ["arginine", "turmeric", "ginger", "kreatin", "magnesium", "chili", "cinnamon"];
+function applyProfileVisibility() {
+  var p = CB.profile();
+  function show(el, on) { if (el) el.style.display = on ? "" : "none"; }
+  function tab(id, on) {
+    show(document.querySelector('.tab-btn[data-tab="' + id + '"]'), on);
+    if (!on && document.getElementById(id) && document.getElementById(id).classList.contains("active")) switchTab("start");
+  }
+  tab("strength", CB.hasDiscipline("strength"));
+  tab("nutrition", p.nutritionMode !== "off");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-disc]"), function(el) { show(el, CB.hasDiscipline(el.getAttribute("data-disc"))); });
+  Array.prototype.forEach.call(document.querySelectorAll(".discipline-btn[data-discipline]"), function(el) {
+    var d = el.getAttribute("data-discipline");
+    show(el, CB.hasDiscipline(d) || (d === "run" && !CB.hasDiscipline("bike")));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".garmin-card"), function(el) { show(el, !!p.hasGarmin); });
+  var bat = document.getElementById("tileBattery"); show(bat && bat.closest(".dash-tile"), !!p.hasGarmin);
+  CB_FEIL_ONLY.forEach(function(id) { var el = document.getElementById(id); show(el && el.closest(".check-item"), p.nutritionMode === "drfeil"); });
+  // Hinweis zum Sportprofil (Konzept 7.3: kein Plan ohne bestaetigtes Profil)
+  var card = document.getElementById("profileStatusCard");
+  if (card) {
+    var msg = "";
+    if (!p.status) msg = "Dein Sportprofil fehlt noch. Ohne Profil erstellt Coach Bjoern keinen Plan.<br><button class=\"btn\" style=\"margin-top:8px;\" onclick=\"CB.editQuestionnaire(false)\">Fragebogen ausfuellen</button>";
+    else if (p.status === "neu") msg = "Dein Sportprofil ist eingetragen. Naechster Schritt: <b>Erstgespraech mit Coach Bjoern</b>. Danach kommt deine Kennenlernwoche.";
+    else if (p.status === "review") msg = "Deine Ziele wurden aktualisiert &ndash; Coach Bjoern fragt beim naechsten Mal kurz nach.";
+    card.innerHTML = msg ? "<h2>&#128100; Sportprofil</h2><div style=\"font-size:0.85rem;\">" + msg + "</div>" : "";
+    show(card, !!msg);
+  }
+}
+
+function renderProfileUi() {
+  var p = CB.profile();
+  applyProfileVisibility();
+  CB.applyTheme(true);
+  var b = document.getElementById("cbProfileBadge");
+  if (b) b.textContent = p.name || "Profil";
+  var setT = function(id, t) { var el = document.getElementById(id); if (el) el.textContent = t; };
+  setT("athAvatar", (p.name || "?").charAt(0).toUpperCase());
+  setT("athName", p.name || "");
+  var g = CB.mainGoal();
+  setT("athTagline", p.tagline || (g ? "Ziel: " + g.name : ""));
+  setT("nutritionModeLabel", p.nutritionMode === "drfeil" ? "Dr.-Feil-Protokoll" : "Taegliche Basics");
+  // Zielwerte: Profil <-> Felder im Tab Auswertung (Felder haben Vorrang, wenn schon gespeichert)
+  [["goalWeight", "goalWeight"], ["current10kPace", "pace10kNow"], ["goal10kPace", "pace10kGoal"]].forEach(function(m) {
+    var el = document.getElementById(m[0]); if (!el) return;
+    if (!el.value && p[m[1]]) el.value = p[m[1]];
+    if (!el._cbBound) {
+      el._cbBound = true;
+      el.addEventListener("change", function() { var q = CB.profile(); q[m[1]] = el.value.trim(); q.profileDirty = true; CB.saveProfile(q); });
+    }
+  });
+  var sum = document.getElementById("profileSummary");
+  if (sum) {
+    var st = { "": "Fragebogen offen", neu: "neu &ndash; wartet auf das Erstgespraech", review: "review &ndash; Coach fragt nach", bestaetigt: "bestaetigt" }[p.status || ""] || CB.esc(p.status);
+    sum.innerHTML = "<b>" + CB.esc(p.name || "?") + "</b> &middot; Sportprofil: " + st + "<br>Sheet: " + CB.esc(CB.sync.describe());
+  }
+}
 </script>
 <script src="garmin-ocr.js"></script>
 </body>
