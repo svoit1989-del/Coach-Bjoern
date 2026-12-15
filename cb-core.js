@@ -266,7 +266,8 @@
   CB.checkBackup = function (b) {
     if (!b || b.type !== "coach-bjoern-backup" || !b.data) return { ok: false, message: "Keine Coach-Bjoern-Sicherung." };
     var p = CB.profile();
-    if (p && b.profileId && b.profileId !== p.profileId) {
+    // Frisches Geraet (Assistent noch offen): keine Warnung, das Backup wird zum Profil
+    if (p && p.setupDone && b.profileId && b.profileId !== p.profileId) {
       return { ok: true, needsConfirm: true,
         message: "Dieses Backup gehoert zu " + (b.name || "einem anderen Profil") + " (" + b.profileId + "), aktiv ist " +
                  (p.name || "ein anderes Profil") + " (" + p.profileId + "). Trotzdem in dieses Profil importieren?" };

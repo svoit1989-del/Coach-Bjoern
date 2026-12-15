@@ -92,6 +92,12 @@ Wetterort Thurnau steht **nicht** im Code: Das Wetter kommt als Text im Plan-JSO
 
 ## 6. Folgen für das Konzept
 
+> **Entscheidung (15.12.2026):** Der Sync wird auf eine Apps-Script-Web-App mit Token umgebaut (Konzept 5.5).
+> OAuth bleibt als Übergang erhalten, bis Stefans Script bereitsteht. Umsetzung: `cb-core.js` (Sync-Schicht),
+> `apps-script/Code.gs`, Anleitung in `docs/einrichtung-sheet.md`.
+
+Ursprüngliche Einschätzung:
+
 1. **Phase 4 (Apps Script + Token) entfällt bzw. wird ersetzt**, falls OAuth bleibt: Jede Person meldet sich mit dem eigenen Google-Konto an und sieht nur Sheets, die für sie freigegeben sind. Die Client-ID kann für beide gleich sein. Im Testmodus des Cloud-Projekts muss ihr Konto als Testnutzer eingetragen werden.
 2. Profil-Felder `syncUrl/syncToken` → werden zu `sheetId` (+ gemeinsame `clientId`).
 3. Kein Service Worker → Phase 7 „SW-Version hochzählen“ entfällt; stattdessen `APP_VERSION` für Backup/Migration.
