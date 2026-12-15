@@ -11,6 +11,8 @@
   <link id="pwa-manifest" rel="manifest">
   <script src="cb-core.js"></script>
   <script src="cb-ui.js" defer></script>
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="cb-profile.js" defer></script>
   <script>
     function _buildIcon() {
       const cv = document.createElement("canvas");
@@ -273,7 +275,7 @@
 <div class="toast" id="toast">Gespeichert</div>
 
 <header class="app-header">
-  <h1>&#127939; Coach Bjoern</h1>
+  <h1>&#127939; Coach Bjoern <button type="button" id="cbProfileBadge" class="cb-badge" onclick="CB.showProfile()" style="border:0;cursor:pointer;vertical-align:middle;margin-left:6px;" title="Profil"></button></h1>
   <div class="header-stats">
     <span id="currentWeekDisp">KW 26</span>
     <span id="weightStatus">74 kg &#8594; 69 kg</span>
@@ -745,6 +747,15 @@
 
 <!-- IMPORT / EXPORT -->
 <section id="export" class="tab-page">
+
+  <!-- PROFIL (V8 Multiuser) -->
+  <div class="card" style="border:1px solid var(--accent);">
+    <h2>&#128100; Profil</h2>
+    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:6px;">Name, Sportarten, Ziele, Google Sheet, Sportprofil, Backup und Profil-QR.</p>
+    <div id="profileSummary" style="font-size:0.85rem;margin:8px 0;"></div>
+    <button class="btn" onclick="CB.showProfile()">Profil oeffnen</button>
+    <button class="btn secondary" style="margin-top:8px;" onclick="CB.editQuestionnaire(true)">Ziele aktualisieren</button>
+  </div>
 
   <!-- GOOGLE SHEET (V7) -->
   <div class="card" style="border:1px solid #1e6b3a;">
@@ -2093,7 +2104,10 @@ var SHEET_TABS = {
   "Kraft":      { keyCols: 2, headers: ["Datum","Uebung","Soll","Ist"] },
   // Plaene und Coach schreibt Coach Bjoern (Claude) - die App liest sie nur.
   "Plaene":     { keyCols: 2, headers: ["KW","Jahr","Phase","Fokus","Ziel","Coach-Nachricht","Wetter","Hydration","Ernaehrung","Einheiten","Abgeschlossen","Plan-ID","JSON"] },
-  "Coach":      { keyCols: 2, headers: ["Bereich","Schluessel","Wert","Stand"] }
+  "Coach":      { keyCols: 2, headers: ["Bereich","Schluessel","Wert","Stand"] },
+  // Profil und Historie schreibt die App (Fragebogen "Dein Sportprofil"), siehe cb-profile.js
+  "Profil":     { keyCols: 2, headers: ["Bereich","Schluessel","Wert","Stand"] },
+  "Historie":   { keyCols: 3, headers: ["Datum","Disziplin","Distanz","Zeit","Notiz"] }
 };
 
 var SECTION_SYNC_MAP = {
@@ -2478,6 +2492,7 @@ function sheetsFullSync() {
       }
       total += await sheetsUpsert(token, m.tab, rowsForTab(m.tab, entries));
     }
+    total += await CB.syncProfileSheet(sheetsApi, token);
     return total;
   }, true);
 }
@@ -2655,7 +2670,12 @@ function sheetsLoadCoachData(silent) {
     return;
   }
   if (silent && !getStoredSheetsToken()) return; // ohne Nutzeraktion kein Anmelde-Popup
-  sheetsRun("Sheet: Plan und Coach-Notizen laden", function(token) { return pullPlanAndCoach(token, silent); }, false);
+  sheetsRun("Sheet: Plan und Coach-Notizen laden", async function(token) {
+    var n = await pullPlanAndCoach(token, silent);
+    n += await CB.syncProfileSheet(sheetsApi, token); // holt auch den Status vom Coach (z. B. bestaetigt)
+    renderProfileUi();
+    return n;
+  }, false);
 }
 
 // ============================================================
@@ -3872,8 +3892,30 @@ document.addEventListener("DOMContentLoaded", function() {
   renderCoachNotes();
   preloadGis();
   sheetsLoadCoachData(true); // still pruefen, ob ein neuer Plan im Sheet liegt (nur mit gueltiger Anmeldung)
+  renderProfileUi();
+  CB.onProfileSaved = function() {
+    renderProfileUi();
+    if (sheetsConfigured() && (!CB.sync.usesOAuth() || getStoredSheetsToken()))
+      sheetsRun("Sheet: Profil", function(token) { return CB.syncProfileSheet(sheetsApi, token); }, false);
+  };
+  if (CB.handleSetupLink()) return;
+  if (CB.needsSetup) { CB.startWizard({ fresh: true }); return; }
   CB.ui.maybeShowMigration();
+  if (CB.profile().profileDirty) CB.onProfileSaved(); // nicht gesendete Profil-Aenderungen nachholen
 });
+
+// ---------- Profil in der Oberflaeche (Name, Farbe, Status) ----------
+function renderProfileUi() {
+  var p = CB.profile();
+  CB.applyTheme(true);
+  var b = document.getElementById("cbProfileBadge");
+  if (b) b.textContent = p.name || "Profil";
+  var sum = document.getElementById("profileSummary");
+  if (sum) {
+    var st = { "": "Fragebogen offen", neu: "neu &ndash; wartet auf das Erstgespraech", review: "review &ndash; Coach fragt nach", bestaetigt: "bestaetigt" }[p.status || ""] || CB.esc(p.status);
+    sum.innerHTML = "<b>" + CB.esc(p.name || "?") + "</b> &middot; Sportprofil: " + st + "<br>Sheet: " + CB.esc(CB.sync.describe());
+  }
+}
 </script>
 <script src="garmin-ocr.js"></script>
 </body>
