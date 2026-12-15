@@ -9,6 +9,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Coach Bjoern">
   <link id="pwa-manifest" rel="manifest">
+  <script src="cb-core.js"></script>
+  <script src="cb-ui.js" defer></script>
   <script>
     function _buildIcon() {
       const cv = document.createElement("canvas");
@@ -791,7 +793,7 @@
 // Wird beim Import automatisch auf die echte Kalenderwoche der ersten importierten
 // Woche gesetzt, damit KW-Anzeige und .ics-Export nie von der Realitaet abweichen.
 function getStoredPlanStart() {
-  var raw = localStorage.getItem("coach_bjoern_plan_start");
+  var raw = store.getRaw("coach_bjoern_plan_start");
   if (raw) {
     try { return JSON.parse(raw); } catch(e) {}
   }
@@ -801,7 +803,7 @@ function getStoredPlanStart() {
 }
 
 function setPlanStart(kw, year) {
-  localStorage.setItem("coach_bjoern_plan_start", JSON.stringify({ kw: kw, year: year }));
+  store.setRaw("coach_bjoern_plan_start", JSON.stringify({ kw: kw, year: year }));
   PLAN_START_KW = kw;
   PLAN_START_YEAR = year;
 }
@@ -1360,7 +1362,7 @@ function getWeekStrengthSessions(dateStr) {
 }
 
 function getStrengthEntry(dateStr) {
-  try { return JSON.parse(localStorage.getItem("date_entry_strengthDate_" + dateStr)) || null; } catch(e) { return null; }
+  try { return JSON.parse(store.getRaw("date_entry_strengthDate_" + dateStr)) || null; } catch(e) { return null; }
 }
 
 function renderStrength() {
@@ -1456,7 +1458,7 @@ function saveStrengthEntry() {
   var entry = getStrengthEntry(dateEl.value) || {};
   entry.strengthSession = sel ? sel.title : "";
   entry.strengthMeta = sel ? sel.exercises.map(function(ex) { return { id: ex.id, name: ex.name, soll: ex.sets }; }) : [];
-  localStorage.setItem(key, JSON.stringify(entry));
+  store.setRaw(key, JSON.stringify(entry));
 }
 
 function strengthItemsFromEntry(d) {
@@ -1557,7 +1559,7 @@ var _sessionIdx = 0;
 
 function getTrainingSessions(date) {
   if (!date) return [];
-  var raw = localStorage.getItem("date_entry_runDate_" + date);
+  var raw = store.getRaw("date_entry_runDate_" + date);
   if (!raw) return [];
   try {
     var o = JSON.parse(raw);
@@ -1569,15 +1571,15 @@ function getTrainingSessions(date) {
 
 function setTrainingSessions(date, sessions) {
   var key = "date_entry_runDate_" + date;
-  if (!sessions.length) localStorage.removeItem(key);
-  else localStorage.setItem(key, JSON.stringify({ runDate: date, sessions: sessions }));
+  if (!sessions.length) store.remove(key);
+  else store.setRaw(key, JSON.stringify({ runDate: date, sessions: sessions }));
 }
 
 function collectTrainingSessions(range) {
   // Alle Einheiten (optional nur innerhalb von range {monday, sunday}), chronologisch
   var out = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var key = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var key = store.key(i);
     if (!key || key.indexOf("date_entry_runDate_") !== 0) continue;
     var date = key.replace("date_entry_runDate_", "");
     var dateObj = parseLocalDate(date);
@@ -1776,13 +1778,13 @@ function caNum(v) { var n = parseFloat(String(v == null ? "" : v).replace(",", "
 function caLatest(prefix, test) {
   // juengster Eintrag (bis heute) eines Bereichs, der test(entry) erfuellt
   var today = localISODate(), keys = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
     if (k && k.indexOf("date_entry_" + prefix + "_") === 0) { var d = k.slice(("date_entry_" + prefix + "_").length); if (d <= today) keys.push(d); }
   }
   keys.sort().reverse();
   for (var j = 0; j < keys.length; j++) {
-    try { var e = JSON.parse(localStorage.getItem("date_entry_" + prefix + "_" + keys[j])); if (e && (!test || test(e))) return { date: keys[j], data: e }; } catch(err) {}
+    try { var e = JSON.parse(store.getRaw("date_entry_" + prefix + "_" + keys[j])); if (e && (!test || test(e))) return { date: keys[j], data: e }; } catch(err) {}
   }
   return null;
 }
@@ -1893,11 +1895,11 @@ function collectData() {
   return d;
 }
 function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(collectData()));
+  store.setRaw(STORAGE_KEY, JSON.stringify(collectData()));
   updateHeaderStats();
 }
 function loadData() {
-  var raw = localStorage.getItem(STORAGE_KEY);
+  var raw = store.getRaw(STORAGE_KEY);
   if (!raw) return;
   var d = JSON.parse(raw);
   var keys = Object.keys(d);
@@ -2001,7 +2003,7 @@ function getWeekProgress(refDate) {
       P[t].done++; P[t].km += km;
     });
     try {
-      var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + iso)) || {};
+      var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + iso)) || {};
       if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) P.strength.done++;
     } catch(e) {}
   }
@@ -2104,9 +2106,9 @@ var SECTION_SYNC_MAP = {
 
 // ---------- Konfiguration & Status ----------
 function getSheetsConfig() {
-  try { return JSON.parse(localStorage.getItem(SHEETS_CONFIG_KEY)) || {}; } catch(e) { return {}; }
+  try { return JSON.parse(store.getRaw(SHEETS_CONFIG_KEY)) || {}; } catch(e) { return {}; }
 }
-function saveSheetsConfigObj(cfg) { localStorage.setItem(SHEETS_CONFIG_KEY, JSON.stringify(cfg)); }
+function saveSheetsConfigObj(cfg) { store.setRaw(SHEETS_CONFIG_KEY, JSON.stringify(cfg)); }
 function sheetsConfigured() { var c = getSheetsConfig(); return !!(c.clientId && c.sheetId); }
 
 function setSheetsStatus(msg, kind) {
@@ -2141,7 +2143,7 @@ function saveSheetsSettings() {
   if (cfg.sheetId !== sid || cfg.clientId !== cid) {
     _sheetsStructureOk = false;
     _gisTokenClient = null;
-    localStorage.removeItem(SHEETS_TOKEN_KEY);
+    store.remove(SHEETS_TOKEN_KEY);
   }
   cfg.clientId = cid;
   cfg.sheetId = sid;
@@ -2158,7 +2160,7 @@ var _pendingTokenCbs = [];
 
 function getStoredSheetsToken() {
   try {
-    var t = JSON.parse(localStorage.getItem(SHEETS_TOKEN_KEY));
+    var t = JSON.parse(store.getRaw(SHEETS_TOKEN_KEY));
     return (t && t.expires > Date.now() + 60000) ? t : null;
   } catch(e) { return null; }
 }
@@ -2192,7 +2194,7 @@ function initGisTokenClient() {
         _pendingTokenCbs = [];
         return;
       }
-      localStorage.setItem(SHEETS_TOKEN_KEY, JSON.stringify({
+      store.setRaw(SHEETS_TOKEN_KEY, JSON.stringify({
         access_token: resp.access_token,
         expires: Date.now() + (resp.expires_in || 3600) * 1000
       }));
@@ -2224,7 +2226,7 @@ function withSheetsToken(cb) {
 function sheetsDisconnect() {
   var t = getStoredSheetsToken();
   if (t && gisReady()) { try { google.accounts.oauth2.revoke(t.access_token, function(){}); } catch(e) {} }
-  localStorage.removeItem(SHEETS_TOKEN_KEY);
+  store.remove(SHEETS_TOKEN_KEY);
   var cfg = getSheetsConfig();
   delete cfg.lastSync;
   saveSheetsConfigObj(cfg);
@@ -2243,7 +2245,7 @@ async function sheetsApi(token, method, path, body) {
   try { data = await resp.json(); } catch(e) {}
   if (!resp.ok) {
     var msg = (data && data.error && data.error.message) || ("HTTP " + resp.status);
-    if (resp.status === 401) { localStorage.removeItem(SHEETS_TOKEN_KEY); msg = "Anmeldung abgelaufen - bitte erneut synchronisieren."; }
+    if (resp.status === 401) { store.remove(SHEETS_TOKEN_KEY); msg = "Anmeldung abgelaufen - bitte erneut synchronisieren."; }
     else if (resp.status === 403) { msg = "Kein Zugriff: " + msg + " (Sheets-API im Cloud-Projekt aktiviert? Sheet mit diesem Konto erstellt?)"; }
     else if (resp.status === 404) { msg = "Sheet nicht gefunden - Sheet-ID pruefen."; }
     throw new Error(msg);
@@ -2340,7 +2342,7 @@ function buildGarminRow(date, d) {
 function getNutrientTotalsForDate(date) {
   // Tagessummen aus der Ernaehrungsseite (ernaehrung.html, gleicher Speicher)
   try {
-    var log = JSON.parse(localStorage.getItem("coach_bjoern_food_log")) || {};
+    var log = JSON.parse(store.getRaw("coach_bjoern_food_log")) || {};
     var day = log[date];
     if (!day || !day.length) return null;
     var t = { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0 };
@@ -2389,10 +2391,10 @@ function rowsForTab(tab, entries) {
 
 function collectDateEntries(prefix) {
   var out = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
     if (!k || k.indexOf("date_entry_" + prefix + "_") !== 0) continue;
-    try { out.push({ date: k.replace("date_entry_" + prefix + "_", ""), data: JSON.parse(localStorage.getItem(k)) }); } catch(e) {}
+    try { out.push({ date: k.replace("date_entry_" + prefix + "_", ""), data: JSON.parse(store.getRaw(k)) }); } catch(e) {}
   }
   out.sort(function(a, b) { return a.date.localeCompare(b.date); });
   return out;
@@ -2432,7 +2434,7 @@ function sheetsSyncSection(sec) {
     // alle Einheiten dieses Tages schreiben (Schluessel: Datum + Einheit)
     rows = rowsForTab("Training", getTrainingSessions(date).map(function(s, i) { return { date: date, index: i, data: s }; }));
   } else {
-    var raw = localStorage.getItem("date_entry_" + m.prefix + "_" + date);
+    var raw = store.getRaw("date_entry_" + m.prefix + "_" + date);
     if (!raw) return;
     var data;
     try { data = JSON.parse(raw); } catch(e) { return; }
@@ -2562,7 +2564,7 @@ function activatePlan(weeks) {
   for (var p = 1; p <= PLACEHOLDER_WEEKS_COUNT; p++) {
     trainingPlan.push({ week: last + p, focus: "Wartet auf neuen Plan", days: [], isPlaceholder: true });
   }
-  localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(trainingPlan));
+  store.setRaw(PLAN_STORAGE_KEY, JSON.stringify(trainingPlan));
   renderPlan();
   updateStartPage();
   loadStrengthForDate();
@@ -2578,7 +2580,7 @@ function setPlanLoadStatus(msg, kind) {
 }
 
 function renderPlanLoadStatus() {
-  var id = localStorage.getItem(PLAN_ID_KEY);
+  var id = store.getRaw(PLAN_ID_KEY);
   if (!id) { setPlanLoadStatus("Noch kein Plan aus dem Sheet geladen.", "info"); return; }
   var first = getKWMonday(1), lastReal = trainingPlan.filter(function(w) { return !w.isPlaceholder; }).length;
   var end = getKWMonday(Math.max(1, lastReal));
@@ -2587,7 +2589,7 @@ function renderPlanLoadStatus() {
 
 // ---------- Coach-Notizen ----------
 function getCoachNotes() {
-  try { return JSON.parse(localStorage.getItem(COACH_NOTES_KEY)) || null; } catch(e) { return null; }
+  try { return JSON.parse(store.getRaw(COACH_NOTES_KEY)) || null; } catch(e) { return null; }
 }
 
 function renderCoachNotes() {
@@ -2621,7 +2623,7 @@ function renderCoachNotes() {
 // ---------- Laden ----------
 async function pullPlanAndCoach(token, onlyIfNew) {
   var coachRows = await sheetsGetValues(token, "Coach", "A2:D");
-  localStorage.setItem(COACH_NOTES_KEY, JSON.stringify({
+  store.setRaw(COACH_NOTES_KEY, JSON.stringify({
     loadedAt: Date.now(),
     rows: coachRows.filter(function(r) { return shCell(r, 1) || shCell(r, 2); }).map(function(r) {
       return { bereich: shCell(r, 0), schluessel: shCell(r, 1), wert: shCell(r, 2), stand: sheetDate(r[3]) || shCell(r, 3) };
@@ -2635,13 +2637,13 @@ async function pullPlanAndCoach(token, onlyIfNew) {
 
   var res = planFromSheetRows(await sheetsGetValues(token, "Plaene", "A2:M"));
   if (!res.ok) { setPlanLoadStatus(res.msg, onlyIfNew ? "info" : "warn"); return 0; }
-  if (onlyIfNew && res.planId === localStorage.getItem(PLAN_ID_KEY) && res.sig === localStorage.getItem(PLAN_SIG_KEY)) {
+  if (onlyIfNew && res.planId === store.getRaw(PLAN_ID_KEY) && res.sig === store.getRaw(PLAN_SIG_KEY)) {
     renderPlanLoadStatus();
     return 0;
   }
   activatePlan(res.weeks);
-  localStorage.setItem(PLAN_ID_KEY, res.planId);
-  localStorage.setItem(PLAN_SIG_KEY, res.sig);
+  store.setRaw(PLAN_ID_KEY, res.planId);
+  store.setRaw(PLAN_SIG_KEY, res.sig);
   renderPlanLoadStatus();
   showToast("Plan " + res.planId + " aktiv (ab KW " + res.weeks[0].kw + ")");
   return res.weeks.length;
@@ -2681,7 +2683,7 @@ function tcFieldId(name) {
 
 function getCheckDefs() {
   var notes = null;
-  try { notes = JSON.parse(localStorage.getItem("coach_bjoern_coach_notes")); } catch(e) {}
+  try { notes = JSON.parse(store.getRaw("coach_bjoern_coach_notes")); } catch(e) {}
   var defs = [];
   ((notes && notes.rows) || []).forEach(function(n) {
     if (String(n.bereich).trim().toLowerCase() !== "abfrage" || !n.schluessel) return;
@@ -2694,7 +2696,7 @@ function getCheckDefs() {
 }
 
 function getTcCols() {
-  try { var c = JSON.parse(localStorage.getItem(TC_COLS_KEY)); if (Array.isArray(c) && c.length) return c; } catch(e) {}
+  try { var c = JSON.parse(store.getRaw(TC_COLS_KEY)); if (Array.isArray(c) && c.length) return c; } catch(e) {}
   return ["Wade links", "Wade rechts"]; // entspricht dem bisherigen Sheet
 }
 
@@ -2705,7 +2707,7 @@ function addTcCols(names) {
     var exists = cols.some(function(c) { return c.toLowerCase() === nm.toLowerCase(); });
     if (!exists && TC_CORE_HEADERS.indexOf(nm) === -1) { cols.push(nm); changed = true; }
   });
-  localStorage.setItem(TC_COLS_KEY, JSON.stringify(cols));
+  store.setRaw(TC_COLS_KEY, JSON.stringify(cols));
   SHEET_TABS["Tagescheck"].headers = TC_CORE_HEADERS.concat(cols);
   if (changed) _sheetsStructureOk = false;
   return changed;
@@ -2808,7 +2810,7 @@ async function restoreFromSheet(token) {
     var d = sheetDate(r[0]); if (!d) return;
     var e = { todayDate: d };
     tcHead.forEach(function(h, i) { if (i > 0 && h) e[tcCore[h] || tcFieldId(h)] = shCell(r, i); });
-    localStorage.setItem("date_entry_todayDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_todayDate_" + d, JSON.stringify(e)); n++;
   });
 
   (await sheetsGetValues(token, "Garmin", "A2:F")).forEach(function(r) {
@@ -2816,7 +2818,7 @@ async function restoreFromSheet(token) {
     var keys = ["bodyBattery","garminSleep","garminRHR","garminHRV","garminTrainingStatus"];
     var e = { garminDate: d };
     keys.forEach(function(k, i) { e[k] = shCell(r, i + 1); });
-    localStorage.setItem("date_entry_garminDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_garminDate_" + d, JSON.stringify(e)); n++;
   });
 
   (await sheetsGetValues(token, "Ernaehrung", "A2:V")).forEach(function(r) {
@@ -2825,7 +2827,7 @@ async function restoreFromSheet(token) {
     var e = { nutritionDate: d, chili: shBool(r, 20), cinnamon: shBool(r, 21) };
     checks.forEach(function(k, i) { e[k] = shBool(r, i + 1); });
     for (var m = 1; m <= 4; m++) { var meal = splitMeal(shCell(r, 9 + m)); e["meal" + m + "Time"] = meal.time; e["meal" + m + "Note"] = meal.note; }
-    localStorage.setItem("date_entry_nutritionDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_nutritionDate_" + d, JSON.stringify(e)); n++;
   });
 
   var kr = groupByDate(await sheetsGetValues(token, "Kraft", "A2:D"));
@@ -2838,7 +2840,7 @@ async function restoreFromSheet(token) {
       e.strengthMeta.push({ id: id, name: name, soll: shCell(r, 2) });
       e[id] = shCell(r, 3);
     });
-    localStorage.setItem("date_entry_strengthDate_" + d, JSON.stringify(e)); n++;
+    store.setRaw("date_entry_strengthDate_" + d, JSON.stringify(e)); n++;
   });
 
   n += await pullPlanAndCoach(token, false);
@@ -2857,7 +2859,7 @@ function sheetsRestoreAll() {
 }
 
 function loadCustomPlan() {
-  var raw = localStorage.getItem(PLAN_STORAGE_KEY);
+  var raw = store.getRaw(PLAN_STORAGE_KEY);
   if (!raw) return;
   try {
     var p = JSON.parse(raw);
@@ -3098,14 +3100,14 @@ function triggerInstall() {
 // ERNAEHRUNGS-UEBERSICHT (Daten aus ernaehrung.html, gleicher Speicher)
 // ============================================================
 var FOOD_MEALS = [["fruehstueck", "Fr\u00fchst\u00fcck"], ["mittag", "Mittagessen"], ["abend", "Abendessen"], ["snack", "Snacks"]];
-function foodLoad(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch(e) { return d; } }
+function foodLoad(k, d) { try { var v = JSON.parse(store.getRaw(k)); return v == null ? d : v; } catch(e) { return d; } }
 function foodIso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
 function foodAddDays(iso, n) { var p = iso.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return foodIso(d); }
 function foodSum(list) { var t = { kcal: 0, protein: 0, carbs: 0, fat: 0 }; list.forEach(function(e) { for (var k in t) t[k] += parseFloat(e[k]) || 0; }); return t; }
 function foodKc(n) { return Math.round(n).toLocaleString("de-DE"); }
 function foodWeightNear(date) {
   for (var i = 0; i < 14; i++) {
-    try { var w = parseFloat(JSON.parse(localStorage.getItem("date_entry_todayDate_" + foodAddDays(date, -i))).currentWeight); if (w > 30) return w; } catch(e) {}
+    try { var w = parseFloat(JSON.parse(store.getRaw("date_entry_todayDate_" + foodAddDays(date, -i))).currentWeight); if (w > 30) return w; } catch(e) {}
   }
   return 75;
 }
@@ -3113,7 +3115,7 @@ function foodDur(s) { s = String(s || "").trim(); if (!s) return 0; var p = s.sp
 // Trainingsverbrauch wie auf der Ernaehrungsseite: Garmin-kcal, sonst Schaetzung
 function foodTrainingKcal(date) {
   var sessions = [];
-  try { var o = JSON.parse(localStorage.getItem("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
+  try { var o = JSON.parse(store.getRaw("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
   var w = foodWeightNear(date), k = 0, est = false, n = 0;
   sessions.forEach(function(s) {
     var kcal = parseFloat(s.runKcal) || 0;
@@ -3127,7 +3129,7 @@ function foodTrainingKcal(date) {
 // Tagestyp wie auf der Ernaehrungsseite, aber immer aus dem aktuellen Training berechnet
 function foodDayInfo(date, snap) {
   var sessions = [];
-  try { var o = JSON.parse(localStorage.getItem("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
+  try { var o = JSON.parse(store.getRaw("date_entry_runDate_" + date)); if (o) sessions = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
   sessions = sessions.filter(function(s) { return parseFloat(s.runKm) > 0 || s.runTime || parseFloat(s.runKcal) > 0; });
   var rank = { rest: 0, kraft: 1, ausdauer: 2, schwelle: 3, hiit: 4 }, type = "rest";
   sessions.forEach(function(s) {
@@ -3136,7 +3138,7 @@ function foodDayInfo(date, snap) {
     if (rank[f] > rank[type]) type = f;
   });
   if (type === "rest") {
-    try { var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {}; if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) type = "kraft"; } catch(e) {}
+    try { var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {}; if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) type = "kraft"; } catch(e) {}
   }
   // Ohne erfasstes Training: Einschaetzung der Ernaehrungsseite (enthaelt den Plan) uebernehmen
   if (type === "rest" && snap.days && snap.days[date]) return snap.days[date];
@@ -3226,7 +3228,7 @@ function applyDateLogic(dateFieldId, fieldsToReset) {
   var chosenDate = el.value;
   if (!chosenDate) return;
   var dateKey = "date_entry_" + dateFieldId + "_" + chosenDate;
-  var existing = localStorage.getItem(dateKey);
+  var existing = store.getRaw(dateKey);
   if (!existing) {
     resetFieldGroup(fieldsToReset);
   } else {
@@ -3250,7 +3252,7 @@ function onDateChange(dateFieldId, fieldsToReset) {
     var chosenDate = el.value;
     if (!chosenDate) return;
     var dateKey = "date_entry_" + dateFieldId + "_" + chosenDate;
-    var existing = localStorage.getItem(dateKey);
+    var existing = store.getRaw(dateKey);
     applyDateLogic(dateFieldId, fieldsToReset);
     if (!existing) {
       showToast("Neues Datum - Felder zurueckgesetzt");
@@ -3270,7 +3272,7 @@ function saveDateEntry(dateFieldId, fields) {
     data[id] = el.type === "checkbox" ? el.checked : el.value;
   });
   data[dateFieldId] = dateEl.value;
-  localStorage.setItem("date_entry_" + dateFieldId + "_" + dateEl.value, JSON.stringify(data));
+  store.setRaw("date_entry_" + dateFieldId + "_" + dateEl.value, JSON.stringify(data));
 }
 
 
@@ -3293,9 +3295,9 @@ function athFmt(n, d) { return n.toFixed(d == null ? 1 : d).replace(".", ","); }
 function athDur(s) { s = String(s || "").trim(); if (!s) return 0; var p = s.split(/[:.]/).map(Number); if (p.some(isNaN)) return 0; return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60; }
 function athWeights() {
   var m = {};
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
-    if (k && k.indexOf("date_entry_todayDate_") === 0) { try { var w = athNum(JSON.parse(localStorage.getItem(k)).currentWeight); if (w > 30 && w < 250) m[k.slice(21)] = w; } catch(e) {} }
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
+    if (k && k.indexOf("date_entry_todayDate_") === 0) { try { var w = athNum(JSON.parse(store.getRaw(k)).currentWeight); if (w > 30 && w < 250) m[k.slice(21)] = w; } catch(e) {} }
   }
   return m;
 }
@@ -3310,7 +3312,7 @@ function athDay(date) {
     var lvl = f === "hiit" ? 2 : f === "schwelle" ? 1 : 0;
     if (o.lvl === undefined || lvl > o.lvl || (lvl === o.lvl && !bike && o.disc === "bike")) { o.lvl = lvl; o.disc = bike ? "bike" : "run"; }
   });
-  try { var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {}; o.strength = Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) {}
+  try { var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {}; o.strength = Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) {}
   return o;
 }
 
@@ -3475,7 +3477,7 @@ function renderWhatIf10(reset) {
     '<div style="font-size:0.7rem;color:var(--muted);margin-top:8px;">Grobe Modellrechnung zur Orientierung, keine Zusage. Schlaf, Gesundheit und Tagesform sind nicht eingerechnet.</div>';
 }
 function wf10FromNutrition() {
-  var r = null; try { r = JSON.parse(localStorage.getItem("coach_bjoern_whatif_weight")); } catch(e) {}
+  var r = null; try { r = JSON.parse(store.getRaw("coach_bjoern_whatif_weight")); } catch(e) {}
   if (!r || !r.weight) { showToast("Erst die Prognose auf der Ernaehrungsseite oeffnen"); return; }
   if (!wf10) wf10 = wf10Defaults();
   wf10.weight = Math.max(wf10.w0 - 7, Math.min(wf10.w0 + 2, r.weight)); wf10.weeks = Math.max(4, Math.min(30, r.weeks || wf10.weeks));
@@ -3493,11 +3495,11 @@ var CAP_LTL_DAYS = 42, CAP_STL_DAYS = 7, CAP_SCALE = 10;
 var CAP_STL_W = { "": 1, ausdauer: 1, schwelle: 1.2, hiit: 1.4 };
 function capTeToRpe(x) { var a = athNum(x.runTeAerob), n = athNum(x.runTeAnaerob); return a > 0 ? Math.max(1, Math.min(10, 1 + 2 * a + 1.5 * n)) : 0; }
 function capFocus(x) { return x.runFocus || (athNum(x.runTeAnaerob) >= 3 ? "hiit" : athNum(x.runTeAerob) >= 4 ? "schwelle" : athNum(x.runRPE) >= 7 ? "schwelle" : ""); }
-function capMaxHR() { var el = document.getElementById("maxHR"), v = el ? athNum(el.value) : 0; if (!v) { try { v = athNum((JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}).maxHR); } catch(e) {} } return v > 120 && v < 230 ? v : 0; }
+function capMaxHR() { var el = document.getElementById("maxHR"), v = el ? athNum(el.value) : 0; if (!v) { try { v = athNum((JSON.parse(store.getRaw(STORAGE_KEY)) || {}).maxHR); } catch(e) {} } return v > 120 && v < 230 ? v : 0; }
 var _capRhrCache = null;
 function capRestHR(date) {
   // Ruhepuls des Tages, sonst letzter Wert davor (max. 7 Tage alt)
-  if (!_capRhrCache) { _capRhrCache = {}; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("date_entry_garminDate_") === 0) { try { var v = athNum(JSON.parse(localStorage.getItem(k)).garminRHR); if (v > 25 && v < 110) _capRhrCache[k.slice(22)] = v; } catch(e) {} } } }
+  if (!_capRhrCache) { _capRhrCache = {}; for (var i = 0; i < store.length(); i++) { var k = store.key(i); if (k && k.indexOf("date_entry_garminDate_") === 0) { try { var v = athNum(JSON.parse(store.getRaw(k)).garminRHR); if (v > 25 && v < 110) _capRhrCache[k.slice(22)] = v; } catch(e) {} } } }
   var d = parseLocalDate(date);
   for (var j = 0; j < 8; j++) { var iso = athIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() - j)); if (_capRhrCache[iso]) return _capRhrCache[iso]; }
   return 0;
@@ -3518,7 +3520,7 @@ function capSessions(date) {
     out.push({ date: date, disc: bike ? "bike" : "run", min: min, km: km, rpe: rpe, src: src, load: min * rpe, trimp: trimp, focus: f, hf: hf, sec: sec });
   });
   try {
-    var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {};
+    var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {};
     if (Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; })) {
       var dauer = athNum(st.strDauer);
       if (!dauer) { dauer = 25; try { getWeekStrengthSessions(date).forEach(function(se) { if (se.title === st.strengthSession && parseInt(se.dauer)) dauer = parseInt(se.dauer); }); } catch(e) {} }
@@ -3559,8 +3561,8 @@ function capNow() {
 // Zeitraum im Athlet-Tab
 var CAP_RANGES = [["1W", 7, "1 Woche"], ["4W", 28, "4 Wochen"], ["3M", 91, "3 Monate"], ["6M", 182, "6 Monate"], ["1J", 365, "1 Jahr"]];
 var _capRange = "4W";
-try { _capRange = localStorage.getItem("coach_bjoern_cap_range") || "4W"; } catch(e) {}
-function setCapRange(r) { _capRange = r; try { localStorage.setItem("coach_bjoern_cap_range", r); } catch(e) {} renderCapacity(); }
+try { _capRange = store.getRaw("coach_bjoern_cap_range") || "4W"; } catch(e) {}
+function setCapRange(r) { _capRange = r; try { store.setRaw("coach_bjoern_cap_range", r); } catch(e) {} renderCapacity(); }
 
 function renderCapacity() {
   var box = document.getElementById("athCapacity"); if (!box) return;
@@ -3666,7 +3668,7 @@ function readinessMarkers() {
   m.push({ k: "Kapazität", v: cn.now.cap == null ? "-" : (cn.now.cap > 0 ? "+" : "") + Math.round(cn.now.cap) + " % · " + cs.t, lvl: cn.now.cap == null ? -1 : cs.t === "Überlastung" ? 2 : cn.now.cap < -30 ? 1 : 0 });
   // Ruhepuls gegen eigenes Normalniveau (Median der 28 Tage davor)
   var rhr = athNum(val("garminRHR")), base = [], d0 = new Date();
-  for (var i = 1; i <= 28; i++) { var iso = athIso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i)); try { var e = JSON.parse(localStorage.getItem("date_entry_garminDate_" + iso)); var r = e ? athNum(e.garminRHR) : 0; if (r > 25) base.push(r); } catch(err) {} }
+  for (var i = 1; i <= 28; i++) { var iso = athIso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i)); try { var e = JSON.parse(store.getRaw("date_entry_garminDate_" + iso)); var r = e ? athNum(e.garminRHR) : 0; if (r > 25) base.push(r); } catch(err) {} }
   base.sort(function(a, b) { return a - b; });
   var med = base.length >= 5 ? base[Math.floor(base.length / 2)] : 0;
   if (rhr) { var dlt = med ? rhr - med : 0; m.push({ k: "Ruhepuls", v: rhr + " bpm" + (med ? " (normal " + med + ", " + (dlt > 0 ? "+" : "") + dlt + ")" : ""), lvl: !med ? 0 : dlt >= 5 ? 2 : dlt >= 3 ? 1 : 0 }); }
@@ -3715,7 +3717,7 @@ function updateAthleteTab() {
   var currentPlanWeek = findPlanWeekForDate(range.monday);
   setEl("athProfilePhase", currentPlanWeek ? (currentPlanWeek.phase || currentPlanWeek.focus || "-") : "-");
 
-  setEl("athProfilePlanId", localStorage.getItem(PLAN_ID_KEY) || "Noch nicht aus Sheet geladen");
+  setEl("athProfilePlanId", store.getRaw(PLAN_ID_KEY) || "Noch nicht aus Sheet geladen");
 
   // Fortschritt
   var wpA = getWeekProgress(new Date());
@@ -3863,13 +3865,14 @@ document.addEventListener("DOMContentLoaded", function() {
   document.getElementById("sheetsDisconnectBtn").addEventListener("click", sheetsDisconnect);
   document.getElementById("sheetsLoadPlanBtn").addEventListener("click", function() { sheetsLoadCoachData(false); });
   document.getElementById("sheetsRestoreBtn").addEventListener("click", sheetsRestoreAll);
-  localStorage.removeItem("coach_bjoern_memory"); // altes YAML-Memory (V3) - ersetzt durch Tab Coach
+  store.remove("coach_bjoern_memory"); // altes YAML-Memory (V3) - ersetzt durch Tab Coach
   restoreSheetsSettings();
   renderSheetsStatus();
   renderPlanLoadStatus();
   renderCoachNotes();
   preloadGis();
   sheetsLoadCoachData(true); // still pruefen, ob ein neuer Plan im Sheet liegt (nur mit gueltiger Anmeldung)
+  CB.ui.maybeShowMigration();
 });
 </script>
 <script src="garmin-ocr.js"></script>

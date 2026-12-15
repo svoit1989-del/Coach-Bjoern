@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#ef7b1a">
+<script src="cb-core.js"></script>
 <title>Ernährung – Coach Björn</title>
 <style>
   /* Helles Design mit Orange-Akzent – bewusst anders als die dunkle Coach-App */
@@ -526,8 +527,8 @@ function sumExt(entries) {
   return res;
 }
 
-function load(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch(e) { return def; } }
-function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+function load(k, def) { try { var v = JSON.parse(store.getRaw(k)); return v == null ? def : v; } catch(e) { return def; } }
+function save(k, v) { store.setRaw(k, JSON.stringify(v)); }
 function pad(n) { return n < 10 ? "0" + n : "" + n; }
 function isoLocal(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 function parseIso(iso) { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -1984,10 +1985,10 @@ function dayStats(dates) {
 function okRows(rows) { return rows.filter(function(r) { return r.status === "ok"; }); }
 function weightMap() {
   var m = {};
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
+  for (var i = 0; i < store.length(); i++) {
+    var k = store.key(i);
     if (!k || k.indexOf("date_entry_todayDate_") !== 0) continue;
-    try { var w = num(JSON.parse(localStorage.getItem(k)).currentWeight); if (w > 30 && w < 250) m[k.replace("date_entry_todayDate_", "")] = w; } catch(e) {}
+    try { var w = num(JSON.parse(store.getRaw(k)).currentWeight); if (w > 30 && w < 250) m[k.replace("date_entry_todayDate_", "")] = w; } catch(e) {}
   }
   return m;
 }
@@ -2041,11 +2042,11 @@ function parseDur(s) {
 }
 function sessionsOf(date) {
   var s = [];
-  try { var o = JSON.parse(localStorage.getItem("date_entry_runDate_" + date)); if (o) s = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
+  try { var o = JSON.parse(store.getRaw("date_entry_runDate_" + date)); if (o) s = Array.isArray(o.sessions) ? o.sessions : [o]; } catch(e) {}
   return s.filter(function(x) { return num(x.runKm) > 0 || x.runTime || num(x.runKcal) > 0; });
 }
 function strengthOn(date) {
-  try { var st = JSON.parse(localStorage.getItem("date_entry_strengthDate_" + date)) || {}; return Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) { return false; }
+  try { var st = JSON.parse(store.getRaw("date_entry_strengthDate_" + date)) || {}; return Object.keys(st).some(function(k) { return k.indexOf("str-") === 0 && st[k]; }); } catch(e) { return false; }
 }
 function sessionFocus(s, plan) {
   if (s.runFocus) return s.runFocus;                       // in der App gewaehlt
@@ -2706,7 +2707,7 @@ async function api(token, method, path, body) {
   if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
   var r = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + sheetsCfg().sheetId + path, opts);
   var data = null; try { data = await r.json(); } catch(e) {}
-  if (!r.ok) { if (r.status === 401) localStorage.removeItem(K.token); throw new Error((data && data.error && data.error.message) || ("HTTP " + r.status)); }
+  if (!r.ok) { if (r.status === 401) store.remove(K.token); throw new Error((data && data.error && data.error.message) || ("HTTP " + r.status)); }
   return data || {};
 }
 async function ensureTab(token) {
@@ -2811,7 +2812,7 @@ function syncLibrary(interactive) {
   var started = withToken(function(token) {
     renderLibStatus("busy");
     chain = chain.then(function() { return writeLibrary(token); })
-      .then(function() { save(K.libSync, Date.now()); localStorage.removeItem(K.libPending); renderLibStatus(); if (interactive) toast("Mahlzeiten & Favoriten gesichert"); })
+      .then(function() { save(K.libSync, Date.now()); store.remove(K.libPending); renderLibStatus(); if (interactive) toast("Mahlzeiten & Favoriten gesichert"); })
       .catch(function(e) { renderLibStatus("err", e.message); });
   }, interactive);
   if (!started) renderLibStatus();
