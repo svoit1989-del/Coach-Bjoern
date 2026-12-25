@@ -70,9 +70,19 @@
   CB.QUESTIONNAIRE = Q;
 
   // ---------- Formular-Bausteine ----------
-  function fieldHtml(it, val) {
+  function oldText(v) { return Array.isArray(v) ? v.join(", ") : String(v); }
+  // upd = Update-Modus: Textfelder bleiben leer (leer = unveraendert), der bisherige
+  // Wert steht darunter, mit "x loeschen". Auswahl-Kaestchen zeigen den Stand direkt.
+  function fieldHtml(it, val, upd) {
     var id = "cbq_" + it.key, lab = '<label for="' + id + '"' + (it.req ? ' class="cb-req"' : "") + '>' + esc(it.label) + '</label>';
     var v = val == null ? "" : val;
+    if (upd && it.type !== "multi" && it.type !== "grid" && it.type !== "history") {
+      var old = emptyVal(v) ? "" : oldText(v);
+      var base = fieldHtml(Object.assign({}, it, { req: false, label: it.label }), "", false);
+      if (it.type === "select") base = base.replace("– bitte waehlen –", old ? "– unveraendert –" : "– bitte waehlen –");
+      return base + (old ? '<div class="cb-old" data-old-for="' + id + '">bisher: <b>' + esc(old) + '</b>' +
+        ' <button type="button" class="cb-clr" data-clr="' + id + '">&times; loeschen</button></div>' : "");
+    }
     switch (it.type) {
       case "number": return lab + '<input id="' + id + '" type="number" inputmode="decimal" data-nosave="1" value="' + esc(v) + '" placeholder="' + esc(it.ph || "") + '">';
       case "date": return lab + '<input id="' + id + '" type="date" data-nosave="1" value="' + esc(v) + '">';
@@ -100,6 +110,7 @@
   function readField(root, it) {
     var el = root.querySelector("#cbq_" + it.key);
     if (!el) return undefined;
+    if (el.getAttribute("data-cleared")) return null;   // bewusst geloescht
     if (it.type === "multi" || it.type === "grid") {
       return Array.prototype.filter.call(el.querySelectorAll("input[type=checkbox]"), function (c) { return c.checked; }).map(function (c) { return c.value; });
     }
@@ -208,17 +219,27 @@
   }
 
   // ---------- Fragebogen-Seite ----------
-  function sectionHtml(sec, p) {
-    var h = '<h3>' + sec.sec + ' &middot; ' + esc(sec.title) + '</h3>' + (sec.hint ? '<div class="cb-hint">' + esc(sec.hint) + '</div>' : "");
-    sec.items.forEach(function (it) { h += fieldHtml(it, (p.sport || {})[it.key]); });
-    return h;
+  function sectionHtml(sec, p, upd) {
+    var h = (sec.hint ? '<div class="cb-hint">' + esc(sec.hint) + '</div>' : "");
+    sec.items.forEach(function (it) { h += fieldHtml(it, (p.sport || {})[it.key], upd); });
+    return upd ? h : '<h3>' + sec.sec + ' &middot; ' + esc(sec.title) + '</h3>' + h;
   }
-  function readSection(root, sec, p) {
+  // Liefert die fehlenden Pflichtfelder; changed sammelt geaenderte Schluessel.
+  // upd: leeres Textfeld = alten Wert behalten, null (x loeschen) = Wert entfernen.
+  function readSection(root, sec, p, upd, changed) {
     p.sport = p.sport || {};
+    changed = changed || [];
     var missing = [];
     sec.items.forEach(function (it) {
-      if (it.type === "history") { p.history = readHistory(root); return; }
-      var v = readField(root, it);
+      if (it.type === "history") {
+        var hNew = readHistory(root);
+        if (JSON.stringify(hNew) !== JSON.stringify(p.history || [])) changed.push("historie");
+        p.history = hNew; return;
+      }
+      var old = p.sport[it.key], v = readField(root, it);
+      if (v === null) v = (it.type === "multi" || it.type === "grid") ? [] : "";
+      else if (upd && v === "" && it.type !== "multi" && it.type !== "grid") v = old == null ? "" : old;
+      if (JSON.stringify(emptyVal(v) ? "" : v) !== JSON.stringify(emptyVal(old) ? "" : old)) changed.push(it.key);
       p.sport[it.key] = v;
       if (it.req && emptyVal(v)) missing.push(it.label);
     });
@@ -324,25 +345,47 @@
   };
 
   // Nur den Fragebogen bearbeiten (Profilseite / "Ziele aktualisieren")
+  // Fragebogen bearbeiten (Profilseite) bzw. "Ziele aktualisieren" (review).
+  // Als Update: nur Neues eintragen, alles andere bleibt. Pflichtfelder werden nur
+  // beim ersten Ausfuellen geprueft (Profil ohne Status), zusammen mit gespeicherten Werten.
   CB.editQuestionnaire = function (review) {
     var p = JSON.parse(JSON.stringify(CB.profile()));
+    var hasAnswers = Object.keys(p.sport || {}).some(function (k) { return !emptyVal(p.sport[k]); });
+    var upd = hasAnswers || review;
     var ov = UI.open('<h2>' + (review ? "Ziele aktualisieren" : "Dein Sportprofil") + '</h2>' +
-      (review ? '<p>Was hat sich veraendert? Gilt das Ziel noch? Nach dem Speichern steht dein Profil auf <b>review</b> – Coach Bjoern fragt kurz nach.</p>' : "") +
-      Q.map(function (s) { return sectionHtml(s, p); }).join("") +
+      (upd ? '<p>Trag nur ein, was neu ist oder sich geaendert hat. Leere Felder bleiben wie bisher.' +
+        (review ? ' Danach steht dein Profil auf <b>review</b> – Coach Bjoern fragt kurz nach.' : "") + '</p>' : "") +
+      (upd ? Q.map(function (s) {
+        var open = review ? s.sec === "D" : true;
+        return '<details class="cb-sec"' + (open ? " open" : "") + '><summary>' + s.sec + ' &middot; ' + esc(s.title) + '</summary>' + sectionHtml(s, p, true) + '</details>';
+      }).join("") : Q.map(function (s) { return sectionHtml(s, p, false); }).join("")) +
       '<div class="cb-err main"></div><div class="cb-btns"><button class="cb-btn sec" data-x="cancel">Abbrechen</button><button class="cb-btn" data-x="save">Speichern</button></div>');
     renderHistory(ov, p.history || []);
+    // "x loeschen": bisherigen Wert beim Speichern entfernen (nochmal tippen = zuruecknehmen)
+    Array.prototype.forEach.call(ov.querySelectorAll("[data-clr]"), function (b) {
+      b.onclick = function () {
+        var el = ov.querySelector("#" + b.getAttribute("data-clr")), box = b.parentNode;
+        var on = !el.getAttribute("data-cleared");
+        if (on) { el.setAttribute("data-cleared", "1"); el.value = ""; el.disabled = true; } else { el.removeAttribute("data-cleared"); el.disabled = false; }
+        box.classList.toggle("cleared", on);
+        b.innerHTML = on ? "zuruecknehmen" : "&times; loeschen";
+      };
+    });
     ov.querySelector("[data-x=cancel]").onclick = function () { ov.remove(); };
     ov.querySelector("[data-x=save]").onclick = function () {
-      var miss = [];
-      Q.forEach(function (s) { miss = miss.concat(readSection(ov, s, p)); });
-      if (miss.length) { ov.querySelector(".cb-err.main").textContent = "Bitte noch ausfuellen: " + miss.join(", "); return; }
+      var miss = [], changed = [];
+      Q.forEach(function (s) { miss = miss.concat(readSection(ov, s, p, upd, changed)); });
+      if (!review && !p.status && miss.length) { ov.querySelector(".cb-err.main").textContent = "Bitte noch ausfuellen: " + miss.join(", "); return; }
+      if (upd && !changed.length) { ov.remove(); UI.toast("Keine Aenderung"); return; }
       goalsFromSport(p);
-      if (review || !p.status) { p.status = review ? "review" : "neu"; p.statusDirty = true; }
+      if (review) { p.status = "review"; p.statusDirty = true; }
+      else if (!p.status) { p.status = "neu"; p.statusDirty = true; }
       p.profilDatum = CB.today();
       p.profileDirty = true;
       CB.saveProfile(p);
       ov.remove();
-      UI.toast(review ? "Ziele aktualisiert – Status review" : "Sportprofil gespeichert");
+      var n = changed.length;
+      UI.toast(review ? n + " Angabe(n) aktualisiert – Status review" : (upd ? n + " Angabe(n) aktualisiert" : "Sportprofil gespeichert"));
       if (CB.onProfileSaved) CB.onProfileSaved(p);
     };
   };

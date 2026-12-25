@@ -25,6 +25,9 @@
     ".cb-err{color:#ff7043;font-size:.82rem;margin-top:6px;min-height:1em;}",
     ".cb-tbl{width:100%;border-collapse:collapse;font-size:.8rem;} .cb-tbl td{padding:2px;} .cb-tbl input{padding:6px !important;font-size:.82rem !important;}",
     ".cb-grid{display:grid;grid-template-columns:auto repeat(3,1fr);gap:4px;font-size:.78rem;align-items:center;} .cb-grid div{text-align:center;color:#b9bec4;}",
+    ".cb-old{font-size:.78rem;color:#8f959c;margin-top:3px;} .cb-old b{color:#cfd3d8;font-weight:600;} .cb-old.cleared b{text-decoration:line-through;color:#ff7043;}",
+    ".cb-clr{background:none;border:0;color:#ff7043;font-size:.78rem;cursor:pointer;padding:0 4px;}",
+    ".cb-sec{border-top:1px solid #2f3338;padding:6px 0;} .cb-sec summary{cursor:pointer;font-weight:700;color:var(--profile-accent,#4caf50);padding:6px 0;font-size:.95rem;}",
     ".cb-badge{display:inline-flex;align-items:center;gap:6px;background:var(--profile-accent,#4caf50);color:#0b1a0b;border-radius:999px;padding:2px 10px;font-weight:800;font-size:.75rem;}"
   ].join("\n");
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
