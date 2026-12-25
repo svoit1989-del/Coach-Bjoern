@@ -47,6 +47,19 @@ function ok(name, cond, info) { assert.ok(cond, name + (info ? ' -> ' + JSON.str
     const bk = JSON.parse(fs.readFileSync(bkPath, 'utf8'));
     ok('Backup mit profileId, ohne Token', bk.profileId === m.p.profileId && !JSON.stringify(bk).includes('SECRET'));
 
+    console.log('Update: nur neue Angaben');
+    await S.evaluate(() => { document.querySelectorAll('.cb-ov').forEach(o => o.remove()); CB.editQuestionnaire(true); });
+    await S.fill('#cbq_hauptziel', 'HM unter 1:45'); await S.click('[data-x=save]'); await S.waitForTimeout(300);
+    ok('Ziele aktualisieren ohne Pflichtfelder', !(await S.isVisible('.cb-ov')) && (await S.evaluate(() => CB.profile().status)) === 'review');
+    await S.evaluate(() => CB.editQuestionnaire(true));
+    await S.fill('#cbq_motivation', 'Familie'); await S.click('[data-x=save]'); await S.waitForTimeout(300);
+    let sp = await S.evaluate(() => CB.profile().sport);
+    ok('leeres Feld behaelt alten Wert', sp.hauptziel === 'HM unter 1:45' && sp.motivation === 'Familie', sp);
+    await S.evaluate(() => CB.editQuestionnaire(true));
+    await S.click('[data-clr=cbq_motivation]'); await S.click('[data-x=save]'); await S.waitForTimeout(300);
+    sp = await S.evaluate(() => CB.profile().sport);
+    ok('x loescht nur diesen Wert', sp.motivation === '' && sp.hauptziel === 'HM unter 1:45', sp);
+
     console.log('Phase 2/3/5: frisches Geraet');
     const A = await device();
     await A.goto(BASE + '/index.html'); await A.waitForTimeout(1000);
