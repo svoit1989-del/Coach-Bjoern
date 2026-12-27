@@ -632,6 +632,18 @@
     var out = CB.profileRows(p);
     if (p.statusDirty && p.status) out.push(["Status", "status", p.status]);
     else if (!latest.status && p.status) out.push(["Status", "status", p.status]);
+    // Geloeschte Angaben: im Sheet mit "-" als aktueller Wert markieren, sonst liest der Coach den alten Wert weiter
+    Q.forEach(function (sec) {
+      sec.items.forEach(function (it) {
+        var cur = latest[it.key], sp = p.sport || {};
+        if (cur && cur.value && cur.value !== "-" && sp.hasOwnProperty(it.key) && emptyVal(sp[it.key])) out.push([sec.sec + " " + sec.title, it.key, "-"]);
+      });
+    });
+    var nGoals = (p.goals || []).length;
+    if (nGoals || p.profileDirty) Object.keys(latest).forEach(function (k) {
+      var m = k.match(/^wettkampf_(\d+)$/);
+      if (m && +m[1] > nGoals && latest[k].value !== "-") out.push(["Ziele", k, "-"]);
+    });
     var updates = [], appends = [];
     out.forEach(function (r) {
       var cur = latest[r[1]];
