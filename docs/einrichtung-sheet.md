@@ -73,6 +73,8 @@ Wechsel auf das Script, wenn es passt:
 
 ## 7. Vertrag zwischen App und Coach (Prompt V8)
 
+Der Prompt steht in `docs/prompt-v8.md`. Der Wert `-` im Tab Profil bedeutet: Angabe gelöscht.
+
 | Tab | Wer schreibt | Inhalt |
 |---|---|---|
 | Profil | App (Fragebogen, Profil-Einstellungen) **und** Coach (`status`) | `Bereich \| Schluessel \| Wert \| Stand`; Änderungen werden mit Datum angehängt, der aktuelle Wert ist die **letzte Zeile je Schlüssel** |

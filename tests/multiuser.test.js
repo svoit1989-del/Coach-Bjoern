@@ -102,6 +102,20 @@ function ok(name, cond, info) { assert.ok(cond, name + (info ? ' -> ' + JSON.str
     await A.evaluate(() => sheetsLoadCoachData(false)); await A.waitForTimeout(2000);
     ok('Status vom Coach uebernommen', (await A.evaluate(() => CB.profile().status)) === 'bestaetigt');
 
+    console.log('Loeschen im Sheet und Prompt V8');
+    await A.evaluate(() => { const p = CB.profile(); p.sport.max_dauer_min = ''; p.goals = []; p.profileDirty = true; CB.saveProfile(p); sheetsFullSync(); });
+    await A.waitForTimeout(2500);
+    const last = k => gas.__ss.getSheetByName('Profil').data.filter(r => r[1] === k).pop()[2];
+    ok('geloeschter Wert steht als - im Sheet', last('max_dauer_min') === '-' && last('wettkampf_1') === '-');
+    ok('andere Werte unveraendert', last('hauptziel') === '10 km unter 55 min');
+    const ex = fs.readFileSync(path.join(ROOT, 'docs/prompt-v8.md'), 'utf8').match(/```json\n([\s\S]*?)\n```/)[1];
+    gas.__ss.getSheetByName('Plaene').data.push([3, 2027, 'Kennenlernen', 'f', 'z', '', '', '', '', '', 'nein', '2027-01-15', ex]);
+    await A.evaluate(() => sheetsLoadCoachData(false)); await A.waitForTimeout(2000);
+    const pl = await A.evaluate(() => ({ s: document.getElementById('planLoadStatus').textContent, w: trainingPlan[0], html: document.getElementById('planContainer').innerText,
+      k: normalizeStrengthSession(trainingPlan[0].days[1]).exercises.map(e => e.name + ' ' + e.sets) }));
+    ok('Beispielplan aus Prompt V8 wird geladen', /2027-01-15 \(KW 3\/2027/.test(pl.s) && pl.w.days.length === 3, pl.s);
+    ok('Kraftuebungen aus exercises', pl.k.join() === 'Kniebeuge 2 x 10,Plank 2 x 20 s', pl.k);
+
     console.log('Phase 6: fremdes Backup');
     let msg = null; A.once('dialog', d => { msg = d.message(); d.dismiss(); });
     const [fc] = await Promise.all([A.waitForEvent('filechooser'), A.evaluate(() => CB.pickBackupFile())]);
